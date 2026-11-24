@@ -14,6 +14,7 @@ import {
   availabilityZoneOf,
   blockBody,
   carriesNewCost,
+  confirmationToCarry,
   providerRegions,
   resourceProviderKeys,
   looksBillable,
@@ -295,6 +296,43 @@ describe('statesNothingBillable', () => {
   it('does not say so when something was priced', () => {
     expect(statesNothingBillable(2, 0)).toBe(false)
     expect(statesNothingBillable(2, 1)).toBe(false)
+  })
+})
+
+describe('confirmationToCarry', () => {
+  /** A confirmation `recordCostConfirmation` would have written. */
+  const written = { confirmed_at: '2026-11-24T00:00:00.000Z', source: 'BSS ratings measured 2026-11-23' }
+
+  it('carries a confirmation the same configuration recorded', () => {
+    // A re-price of an unchanged digest is the same question asked again: the
+    // catalogue is still unreadable, and the user's agreement to a manual
+    // figure still stands. Carrying it keeps an unrelated gate failure from
+    // erasing an approval and forcing a second round of it.
+    expect(confirmationToCarry({ tf_hash: 'hash-a', cost_confirmation: written }, 'hash-a'))
+      .toEqual(written)
+  })
+
+  it('drops a confirmation recorded for a different configuration', () => {
+    // The user agreed to figures for one design; a record of another design
+    // carries no agreement of theirs.
+    expect(confirmationToCarry({ tf_hash: 'hash-a', cost_confirmation: written }, 'hash-b'))
+      .toBeUndefined()
+  })
+
+  it('drops anything the writer would not have produced', () => {
+    // A hand-planted field of any other shape is not the user's agreement,
+    // and this is the one field that passes an unpriced record.
+    expect(confirmationToCarry({ tf_hash: 'hash-a', cost_confirmation: true }, 'hash-a'))
+      .toBeUndefined()
+    expect(confirmationToCarry({ tf_hash: 'hash-a', cost_confirmation: { source: '' } }, 'hash-a'))
+      .toBeUndefined()
+    expect(confirmationToCarry({ tf_hash: 'hash-a' }, 'hash-a')).toBeUndefined()
+  })
+
+  it('drops it when there is no prior record to read', () => {
+    expect(confirmationToCarry(undefined, 'hash-a')).toBeUndefined()
+    expect(confirmationToCarry(null, 'hash-a')).toBeUndefined()
+    expect(confirmationToCarry('not a record', 'hash-a')).toBeUndefined()
   })
 })
 

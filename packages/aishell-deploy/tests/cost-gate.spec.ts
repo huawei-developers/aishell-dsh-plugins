@@ -13,11 +13,11 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { runCostGate } from '../src/gates/cost_gate.ts'
+import { runCostGate, recordCostConfirmation } from '../src/gates/cost_gate.ts'
 
 /** Write a deployment and run the gate over it. */
 async function gate(
@@ -149,5 +149,161 @@ describe('runCostGate — a plan with nothing to charge for', () => {
       record({ items: [], unpriced: [], nothing_billable: 'true' }),
       sameHash,
     )).rejects.toThrow(/records no priced resource/)
+  })
+})
+
+describe('runCostGate — a record the user confirmed', () => {
+  /** A record whose every billable resource fell unknown, price_resources' shape. */
+  function unpricedRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return record({
+      items: [],
+      total_monthly: null,
+      unpriced: [{
+        address: 'huaweicloud_compute_instance.web',
+        class: 'unknown',
+        reason: 'the price catalogue could not be read: HTTP 401',
+      }],
+      ...overrides,
+    })
+  }
+
+  it('passes an all-unknown record that carries a written confirmation', async () => {
+    // The one escape: the user explicitly agreed to figures from a source the
+    // confirmation names. The record itself is unchanged otherwise — the gate
+    // still checks it is current, below.
+    await expect(gate(unpricedRecord({
+      cost_confirmation: { confirmed_at: '2026-11-24T00:00:00.000Z', source: 'BSS on-demand ratings measured 2026-11-23' },
+    }), sameHash)).resolves.toBeUndefined()
+  })
+
+  it('refuses the same record without a confirmation', async () => {
+    // `unknown` is never free and never passes on its own: without the user's
+    // agreement the record is a gap, not an approval.
+    await expect(gate(unpricedRecord(), sameHash))
+      .rejects.toThrow(/records no priced resource/)
+  })
+
+  it('refuses a confirmation the writer would not have produced', async () => {
+    // A bare flag, a missing timestamp, an empty source: none of these is what
+    // `recordCostConfirmation` writes, so none of them is the user's agreement —
+    // and the one thing that can pass an unpriced record must not be forgeable
+    // by shape.
+    await expect(gate(unpricedRecord({ cost_confirmation: true }), sameHash))
+      .rejects.toThrow(/records no priced resource/)
+    await expect(gate(unpricedRecord({
+      cost_confirmation: { confirmed_at: '2026-11-24T00:00:00.000Z', source: '' },
+    }), sameHash)).rejects.toThrow(/records no priced resource/)
+    await expect(gate(unpricedRecord({
+      cost_confirmation: { source: 'a source' },
+    }), sameHash)).rejects.toThrow(/records no priced resource/)
+  })
+
+  it('holds a confirmed record to the same staleness rule', async () => {
+    // The exemption is about what the record SAYS, not about checking it less:
+    // a confirmation for a different configuration agrees to figures for a
+    // design that will not be built.
+    await expect(gate(unpricedRecord({
+      cost_confirmation: { confirmed_at: '2026-11-24T00:00:00.000Z', source: 'a source' },
+    }), otherHash)).rejects.toThrow(/changed after they were priced/)
+  })
+})
+
+describe('recordCostConfirmation', () => {
+  /** A deployment directory holding the given cost record. */
+  async function deployment(cost: Record<string, unknown>): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'cost-confirm-'))
+    await writeFile(join(dir, 'cost.json'), JSON.stringify(cost), 'utf8')
+    return dir
+  }
+
+  /** A record whose every billable resource fell unknown. */
+  const allUnknown: Record<string, unknown> = {
+    currency: 'CNY',
+    priced_at: '2026-11-24T00:00:00.000Z',
+    tf_hash: 'hash-a',
+    items: [],
+    known_free: [],
+    unpriced: [{ address: 'huaweicloud_compute_instance.web', class: 'unknown', reason: 'HTTP 401' }],
+    total_monthly: null,
+  }
+
+  it('writes the confirmation, and the gate then passes', async () => {
+    const dir = await deployment(allUnknown)
+    try {
+      await recordCostConfirmation(dir, 'BSS on-demand ratings measured 2026-11-23')
+      const written = JSON.parse(await readFile(join(dir, 'cost.json'), 'utf8')) as {
+        cost_confirmation?: { confirmed_at?: unknown, source?: unknown }
+      }
+      expect(written.cost_confirmation?.source).toBe('BSS on-demand ratings measured 2026-11-23')
+      expect(typeof written.cost_confirmation?.confirmed_at).toBe('string')
+      // The confirmation is written, so reading the record back through the
+      // gate is the end-to-end contract: record, then pass.
+      await expect(runCostGate(dir, sameHash)).resolves.toBeUndefined()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps every other field of the record as the writer produced it', async () => {
+    const dir = await deployment(allUnknown)
+    try {
+      await recordCostConfirmation(dir, 'a source')
+      const written = JSON.parse(await readFile(join(dir, 'cost.json'), 'utf8')) as Record<string, unknown>
+      expect(written.tf_hash).toBe('hash-a')
+      expect(written.unpriced).toEqual(allUnknown.unpriced)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a record that already holds priced items', async () => {
+    // The gate passes such a record on its quotes; a confirmation there would
+    // let a manual source read as the basis of figures the API itself produced.
+    const dir = await deployment({
+      ...allUnknown,
+      items: [{ address: 'huaweicloud_compute_instance.web', monthly: 262.8, class: 'billable' }],
+    })
+    try {
+      await expect(recordCostConfirmation(dir, 'a source'))
+        .rejects.toThrow(/already holds 1 priced resource/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a record that states nothing is billable', async () => {
+    const dir = await deployment({
+      ...allUnknown,
+      unpriced: [],
+      nothing_billable: true,
+    })
+    try {
+      await expect(recordCostConfirmation(dir, 'a source'))
+        .rejects.toThrow(/nothing billable/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a degenerate record with neither items nor unpriced entries', async () => {
+    // Not a shape price_resources writes for this plan; confirming it would
+    // manufacture an approval for a record nobody can interpret.
+    const dir = await deployment({ tf_hash: 'hash-a', items: [], unpriced: [] })
+    try {
+      await expect(recordCostConfirmation(dir, 'a source'))
+        .rejects.toThrow(/Call price_resources before confirming/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses when there is no cost record at all', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cost-confirm-'))
+    try {
+      await expect(recordCostConfirmation(dir, 'a source'))
+        .rejects.toThrow(/Call price_resources/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

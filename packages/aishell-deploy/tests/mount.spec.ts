@@ -302,7 +302,7 @@ describe('aishell-deploy — mount', () => {
     // failure this asserts against.
     expect(apply_.parameters).toMatchObject({ type: 'object' })
     const properties = apply_.parameters.properties as Record<string, unknown>
-    expect(Object.keys(properties)).toEqual(['deployment', 'env'])
+    expect(Object.keys(properties)).toEqual(['deployment', 'cost_confirmation', 'env'])
   })
 
   it('declares required parameters, which the zod schemas mark', () => {

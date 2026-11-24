@@ -16,7 +16,7 @@ import { assertPlanApproved, assertDestroyPreviewed, DESTROY_PLAN_FILE, PLAN_FIL
 /** The destroy preview, kept apart from the apply plan so neither overwrites the other. */
 import { summarizePlan } from "../plan.js";
 import { readSnapshot } from "../deployment-state.js";
-import { runCostGate } from "../gates/cost_gate.js";
+import { runCostGate, recordCostConfirmation } from "../gates/cost_gate.js";
 import { resolveTerraformEnv, recordBinaryPath } from "../gates/terraform_env.js";
 import { writeProviderMirrorConfig, HUAWEICLOUD_PROVIDER_MIRRORS } from "../gates/mirror.js";
 import { extractSecurityGroups, type SecgroupRuleView } from "../security-groups.js";
@@ -419,24 +419,47 @@ function registerApply(registrar: ToolRegistrar): void {
         "plaintext credentials. " +
         "It applies that plan file rather than re-planning, so the changes executed are " +
         "exactly the ones the user was shown. Editing any .tf after planning invalidates " +
-        "the plan — call terraform_plan again.",
+        "the plan — call terraform_plan again. " +
+        "When price_resources priced nothing because the catalogue could not be read, " +
+        "`cost_confirmation` is the one way the cost gate opens: pass the source the " +
+        "figures came from, ONLY after the user has explicitly agreed to those figures " +
+        "in the conversation. The tool writes their approval into cost.json; without it " +
+        "the gate refuses an unpriced record.",
       annotations: CLOUD_DESTRUCTIVE,
-      inputSchema: z.object({ deployment: deploymentParam, env: envParam }),
+      inputSchema: z.object({
+        deployment: deploymentParam,
+        cost_confirmation: z.string().min(1).optional().describe(
+          "The source the user agreed to price the unpriced resources from, e.g. " +
+          '"BSS on-demand ratings: ECS t7.large.2 $0.0096/h, ' +
+          'EIP 5_bgp $0.0090/h". Pass it ONLY when cost.json priced nothing, every ' +
+          "unpriced reason names an unreadable catalogue (not a fixable configuration " +
+          "gap), and the user has explicitly agreed to those figures and their source. " +
+          "Never pass it to work around a gap a plan edit would fix.",
+        ),
+        env: envParam,
+      }),
     },
     // Named so the read-only gate can refuse it: this tool creates and
     // modifies cloud resources, and never calls signedHttp, so the HTTP gate
     // cannot see it (see permission/gate.ts).
-    guard(async (args) => handleApply(args.deployment, args.env ?? []), "terraform_apply"),
+    guard(async (args) => handleApply(args.deployment, args.env ?? [], args.cost_confirmation), "terraform_apply"),
   );
 }
 
-async function handleApply(deployment: string, extraEnv: string[] = []) {
+async function handleApply(deployment: string, extraEnv: string[] = [], costConfirmation?: string) {
   // Safety gates — synchronous fast-fail before launching the task.
   try {
     await assertDesignChecked(deployment, readSnapshot, computeTfHash);
-    await runCostGate(deployment);
     await assertPlanApproved(deployment, readSnapshot, computeTfHash);
     await assertNoCredentials(deployment);
+    // The confirmation is written last, immediately before the gate that
+    // reads it: a call refused by an earlier gate leaves the record as it
+    // was. The write happens only inside this tool, and the gate trusts
+    // only what a tool wrote.
+    if (costConfirmation !== undefined) {
+      await recordCostConfirmation(deployment, costConfirmation);
+    }
+    await runCostGate(deployment);
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }

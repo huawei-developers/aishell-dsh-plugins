@@ -185,13 +185,21 @@ const FLOW: readonly WorkflowStep[] = [
   {
     requires: ['price_resources'],
     text: `%n. ★ Report the cost before applying: each resource's spec, its monthly figure, the total, and which resources are unpriced and why, plus the balance and vouchers. Get the user's explicit agreement on the specification and the cost.
+   The record classifies every resource: \`items\` are class \`billable\` (priced by the API), \`known_free\` carries no charge of its own, and an \`unpriced\` entry is class \`unknown\` — the cost was NOT established, which is never the same as free. Report the class of every resource rather than letting an unpriced one read as free.
    Vouchers are applied automatically at the account level (voucher, then cash coupon, then balance) with nothing to configure in \`.tf\`. Say so: if vouchers exist, the actual monthly increase may come in below the quoted figure. Check each voucher's \`expire_time\` and warn about any nearing expiry.`,
+  },
+  {
+    // A continuation of the cost report above: the confirmation is what that
+    // report ends in, but it names terraform_apply, so it must drop with it —
+    // a step never describes a call the model cannot make.
+    requires: ['terraform_apply'],
+    text: `   ★ When the unpriced reasons name an unreadable catalogue — a call failure, not a regional gap — the user may still approve figures from a source they trust: a manual BSS inquiry, or the official price page. Quote those figures, get their explicit agreement on the figures AND their source, then pass \`cost_confirmation\` naming the source to ${tool('terraform_apply')}. Without that confirmation the cost gate refuses the record; never pass it when a plan edit would fix the gap.`,
   },
   {
     requires: ['terraform_apply'],
     text: `%n. ${tool('terraform_apply')} — run it. Five gates run first: the design was checked by ${tool('validate_design')}, the cost was quoted by ${tool('price_resources')}, and ${tool('terraform_plan')} computed the saved plan — each of the three recorded against a digest of the configuration, and each refusing when the \`.tf\` has changed since. The fifth is the credential scan. Then it applies THAT saved plan rather than re-planning, so the changes executed are exactly the ones shown in the plan.
    A successful apply SPENDS the plan: terraform will not run the same plan file twice, so the tool clears it and its records. What follows is a new change set — plan, price, then apply again. Expect that rather than treating the cleared plan as a failure.
-   A deployment with nothing to charge for — a VPC, subnets, security groups and routes — still gets a cost record saying so. price_resources reports \`nothing_billable\`, and that record satisfies the gate: the absence of a charge is an approval, the absence of a quote is not.`,
+   A deployment with nothing to charge for — a VPC, subnets, security groups and routes — still gets a cost record saying so. price_resources reports \`nothing_billable\`, and that record satisfies the gate: the absence of a charge is an approval, the absence of a quote is not. The one exception is a record whose every billable resource is class \`unknown\` because the catalogue could not be read: it passes only with \`cost_confirmation\`, the user's explicit agreement to figures from a named source — and the tool, not you, writes that agreement.`,
   },
 ]
 
@@ -225,6 +233,7 @@ const HARD_LINES = `## Hard lines
 - Before applying or destroying, name the resources involved and get the user's explicit agreement. Never run these silently.
 - A \`.tf\` file must never contain a plaintext \`access_key\`, \`secret_key\` or \`security_token\`. The scan runs before init and apply and refuses the run.
 - \`cost.json\` must exist and its \`tf_hash\` must match before apply. Editing a \`.tf\` file invalidates it; recompute the cost.
+- \`cost_confirmation\` is the user's agreement, never yours: pass it only after they have explicitly approved the figures AND their source in the conversation, and never to make a gap a plan edit would fix.
 - Other \`POST\`/\`DELETE\` calls (issuing a voucher, adjusting a quota — not resource lifecycle) do run, and return a warning. Pass that warning to the user.`
 
 /** Region advice that is independent of which tools are present. */

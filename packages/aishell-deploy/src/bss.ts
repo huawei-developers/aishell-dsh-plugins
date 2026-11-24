@@ -33,10 +33,19 @@
  * @module @huaweidevtools/aishell-dsh-deploy/bss
  */
 
-import { signedHttp } from './auth-http.ts'
+import { signedBssHttp, type BssResponse } from './bss-endpoint.ts'
 
-/** The BSS host. Global — it serves every region. */
-const BSS_HOST = 'https://bss.myhuaweicloud.com'
+/**
+ * What a catalogue query produced.
+ *
+ * `ok: true` with an empty list is a fact — the service sells nothing here.
+ * `ok: false` is a failure to read the catalogue at all, which is a fact
+ * about the call, never about the region; the two must not share a shape,
+ * because the empty list is what a caller reports as "not sold here".
+ */
+export type CatalogueOutcome =
+  | { readonly ok: true, readonly codes: readonly string[] }
+  | { readonly ok: false, readonly failure: string }
 
 /**
  * The measure unit each usage factor is billed in, learned at runtime.
@@ -205,16 +214,13 @@ async function post(
     inquiry_precision: 1,
     product_infos: products.map(product => toWire(product)),
   })
-  const url = new URL(`${BSS_HOST}/v2/bills/ratings/on-demand-resources`)
-  let response
-  try {
-    response = await signedHttp('POST', url, body)
-  } catch (error) {
+  const response = await signedBssHttp('POST', '/v2/bills/ratings/on-demand-resources', body)
+  if (response.status === 0) {
     return {
       ok: false,
       failure: {
         kind: 'unknown',
-        detail: `the inquiry could not be sent: ${error instanceof Error ? error.message : String(error)}`,
+        detail: `the inquiry could not be sent: ${response.body}`,
       },
     }
   }
@@ -375,7 +381,9 @@ export function resetLearnedMeasureUnits(): void {
  *
  * @param credentials - the pair to sign with.
  * @param query - the service, resource type, region and charge mode to ask about.
- * @returns the spec codes, in catalogue order; empty when none are sold.
+ * @returns the spec codes in catalogue order, or the failure that prevented
+ *   reading — an empty list is "nothing sold that way here", a failure is a
+ *   call that did not land, and the two never share a shape.
  */
 export async function listResourceSpecs(
   credentials: { readonly ak: string, readonly sk: string },
@@ -386,39 +394,99 @@ export async function listResourceSpecs(
     /** `1` subscription, `3` on-demand. */
     readonly chargeMode?: '1' | '3'
   },
-): Promise<readonly string[]> {
+): Promise<CatalogueOutcome> {
   const body = JSON.stringify({
     cloud_service_type: query.serviceType,
     resource_type: query.resourceType,
     region_code: query.region,
     charge_mode: query.chargeMode ?? '3',
   })
-  let response
-  try {
-    response = await signedHttp(
-      'POST',
-      new URL(`${BSS_HOST}/v2/products/resource-specs-query`),
-      body,
-      {},
-      credentials,
-    )
-  } catch {
-    return []
+  const response = await signedBssHttp(
+    'POST',
+    '/v2/products/resource-specs-query',
+    body,
+    credentials,
+  )
+  if (response.status !== 200) {
+    return { ok: false, failure: describeRefusal(response) }
   }
-  if (response.status !== 200) return []
   let parsed: unknown
   try {
     parsed = JSON.parse(response.body)
   } catch {
-    return []
+    return { ok: false, failure: `the response was not JSON: ${response.body.slice(0, 200)}` }
   }
   const basics = (parsed as { cloud_service_basics?: unknown }).cloud_service_basics
-  if (!Array.isArray(basics)) return []
+  if (!Array.isArray(basics)) return { ok: true, codes: [] }
   const specs: string[] = []
   for (const entry of basics) {
     if (entry === null || typeof entry !== 'object') continue
     const spec = (entry as { resource_spec?: unknown }).resource_spec
     if (typeof spec === 'string' && spec !== '') specs.push(spec)
   }
-  return specs
+  return { ok: true, codes: specs }
+}
+
+/**
+ * The resource types one service sells, from the global product catalogue.
+ *
+ * ## Why a failure is reported and not folded into an empty list
+ *
+ * The catalogue is the vocabulary of the rating API (see `rating-map`), so a
+ * caller that receives `[]` concludes "this service sells nothing here" and
+ * reports the resources under it as regionally unavailable. A catalogue that
+ * could not be read must not produce that conclusion: the products may exist
+ * and be priced, and the failure belongs to the call, not to the region.
+ * `ok: false` keeps "could not read" and "holds nothing" apart, and the
+ * caller reports the first as a call failure — never as a fact about the
+ * region.
+ *
+ * @param credentials - the pair to sign with.
+ * @param serviceType - the BSS service code.
+ * @returns the resource type codes, or the failure that prevented reading.
+ */
+export async function listServiceResourceTypes(
+  credentials: { readonly ak: string, readonly sk: string },
+  serviceType: string,
+): Promise<CatalogueOutcome> {
+  const response = await signedBssHttp(
+    'GET',
+    `/v2/products/service-resources?service_type_code=${encodeURIComponent(serviceType)}&limit=100`,
+    '',
+    credentials,
+  )
+  if (response.status !== 200) {
+    return { ok: false, failure: describeRefusal(response) }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(response.body)
+  } catch {
+    return { ok: false, failure: `the response was not JSON: ${response.body.slice(0, 200)}` }
+  }
+  const infos = (parsed as { infos?: { basic_info?: { resource_type_code?: unknown } }[] }).infos
+  if (!Array.isArray(infos)) return { ok: true, codes: [] }
+  const codes: string[] = []
+  for (const info of infos) {
+    const code = info.basic_info?.resource_type_code
+    if (typeof code === 'string' && code !== '') codes.push(code)
+  }
+  return { ok: true, codes }
+}
+
+/**
+ * What a non-200 BSS answer says, for a caller's unpriced reason.
+ *
+ * The endpoint is part of the message because it is the fact that decides the
+ * remedy: `bss` and `bss-intl` serve different account systems, and a refusal
+ * from one says nothing about the other.
+ *
+ * @param response - the refused response.
+ * @returns the failure, in the caller's own vocabulary.
+ */
+function describeRefusal(response: BssResponse): string {
+  if (response.status === 0) {
+    return `the request could not be sent (${response.body})`
+  }
+  return `HTTP ${response.status} from ${response.endpoint}: ${response.body.slice(0, 200)}`
 }

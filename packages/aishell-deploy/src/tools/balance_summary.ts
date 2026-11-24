@@ -10,11 +10,19 @@
  *
  * Both APIs accept AK/SK signing (the swagger marks X-Auth-Token, but
  * BSS accepts SDK-HMAC-SHA256 too — verified end-to-end: 200 responses
- * from IAM, BSS balances, and BSS coupons). The shared signed HTTP
- * client is in auth/http.ts.
+ * from IAM, BSS balances, and BSS coupons).
+ *
+ * ## Why a failure is an `error` field and not an empty list
+ *
+ * The queries go through `signedBssHttp`, which follows the credential to
+ * whichever BSS endpoint serves it (China site or international site) — but
+ * when neither answers, the summary says so in `error` instead of reporting
+ * an account with no balances. An empty list reads as "the account holds
+ * nothing", which is a conclusion about money, and a call that failed is
+ * not that conclusion.
  */
 
-import { signedHttp } from "../auth-http.js";
+import { signedBssHttp, type BssResponse } from "../bss-endpoint.js";
 
 export interface BalanceSummary {
   /** Account balances by type. */
@@ -37,6 +45,12 @@ export interface BalanceSummary {
     /** Per-coupon details — each has expire_time, the LLM judges urgency. */
     items: CouponDetail[];
   };
+  /**
+   * Why part of the summary could not be read, when it could not. Absent on
+   * success. A reader who presents the data without this field when it exists
+   * reports "the account holds nothing" about an account nobody looked at.
+   */
+  error?: string;
 }
 
 /** Per-coupon summary — the fields the LLM needs to advise the user. */
@@ -62,10 +76,18 @@ export interface CouponDetail {
   is_frozen: number | null;
 }
 
-/** Signed GET helper — wraps signedHttp with empty body. */
-async function signedGet(url: URL): Promise<{ status: number; body: string }> {
-  const resp = await signedHttp("GET", url, "");
-  return { status: resp.status, body: resp.body };
+/**
+ * Why a response is not usable, in the summary's own vocabulary.
+ *
+ * @param response - what the call produced.
+ * @param what - the human name of what was asked for.
+ * @returns the failure, naming the endpoint that produced it.
+ */
+function refusalOf(response: BssResponse, what: string): string {
+  if (response.status === 0) {
+    return `the ${what} could not be read (${response.body})`;
+  }
+  return `the ${what} could not be read: HTTP ${response.status} from ${response.endpoint}`;
 }
 
 /**
@@ -87,12 +109,17 @@ const COUPON_TYPE_NAMES: Record<number, string> = {
   4: "现金券",
 };
 
-export async function queryAccountBalances(): Promise<BalanceSummary["balances"]> {
-  const url = new URL("https://bss.myhuaweicloud.com/v2/accounts/customer-accounts/balances");
+async function queryAccountBalances(): Promise<BalanceSummary["balances"] | { error: string }> {
+  const response = await signedBssHttp(
+    "GET",
+    "/v2/accounts/customer-accounts/balances",
+    "",
+  );
+  if (response.status !== 200) {
+    return { error: refusalOf(response, "account balances") };
+  }
   try {
-    const { status, body } = await signedGet(url);
-    if (status !== 200) return [];
-    const data = JSON.parse(body) as { account_balances?: Array<Record<string, unknown>> };
+    const data = JSON.parse(response.body) as { account_balances?: Array<Record<string, unknown>> };
     return (data.account_balances ?? [])
       .map((b) => {
         const at = typeof b["account_type"] === "number" ? b["account_type"] as number : 0;
@@ -111,7 +138,7 @@ export async function queryAccountBalances(): Promise<BalanceSummary["balances"]
       // (total credit line) is still useful info.
       .filter((b) => b.amount !== 0 || b.account_type === 2);
   } catch {
-    return [];
+    return { error: "the account balances response was not JSON" };
   }
 }
 
@@ -120,12 +147,17 @@ export async function queryAccountBalances(): Promise<BalanceSummary["balances"]
  * GET /v2/promotions/benefits/coupons — no params.
  * Response: { count, user_coupons: [{ coupon_id, status, balance, effective_time, expire_time, ... }] }
  */
-export async function queryCoupons(): Promise<BalanceSummary["coupons"]> {
-  const url = new URL("https://bss.myhuaweicloud.com/v2/promotions/benefits/coupons");
+async function queryCoupons(): Promise<BalanceSummary["coupons"] | { error: string }> {
+  const response = await signedBssHttp(
+    "GET",
+    "/v2/promotions/benefits/coupons",
+    "",
+  );
+  if (response.status !== 200) {
+    return { error: refusalOf(response, "coupons") };
+  }
   try {
-    const { status, body } = await signedGet(url);
-    if (status !== 200) return { count: 0, total_balance: null, items: [] };
-    const data = JSON.parse(body) as {
+    const data = JSON.parse(response.body) as {
       count?: number;
       user_coupons?: Array<Record<string, unknown>>;
     };
@@ -162,12 +194,28 @@ export async function queryCoupons(): Promise<BalanceSummary["coupons"]> {
       items,
     };
   } catch {
-    return { count: 0, total_balance: null, items: [] };
+    return { error: "the coupon response was not JSON" };
   }
 }
 
-/** Query both balances and coupons, return the combined summary. */
+/**
+ * Query both balances and coupons, return the combined summary.
+ *
+ * A failure on either side does not blank the other: the half that answered is
+ * reported with its data, and `error` names the half that did not.
+ */
 export async function queryBalanceSummary(): Promise<BalanceSummary> {
   const [balances, coupons] = await Promise.all([queryAccountBalances(), queryCoupons()]);
-  return { balances, coupons };
+  const errors: string[] = [];
+  const balanceList: BalanceSummary["balances"] = "error" in balances ? [] : balances;
+  if ("error" in balances) errors.push(balances.error);
+  const couponList: BalanceSummary["coupons"] = "error" in coupons
+    ? { count: 0, total_balance: null, items: [] }
+    : coupons;
+  if ("error" in coupons) errors.push(coupons.error);
+  return {
+    balances: balanceList,
+    coupons: couponList,
+    ...(errors.length === 0 ? {} : { error: errors.join("; ") }),
+  };
 }

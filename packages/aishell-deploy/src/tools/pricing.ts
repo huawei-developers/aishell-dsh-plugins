@@ -52,7 +52,7 @@
 
 import type { ToolRegistrar } from '../types.ts'
 import { z } from 'zod'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { READ_ONLY_CLOUD } from './annotations.ts'
@@ -61,6 +61,7 @@ import { deploymentParam } from './index.ts'
 import { signedHttp } from '../auth-http.ts'
 import { configuredRegion, loadCredentials, type Credentials } from '../credentials.ts'
 import { PLAN_FILE } from '../gates/plan_gate.ts'
+import { isCostConfirmation, type CostConfirmation } from '../gates/cost_gate.ts'
 import { computeTfHash } from '../utils/hash.ts'
 import { updateSnapshot } from '../deployment-state.ts'
 import { runTerraform } from '../terraform-run.ts'
@@ -74,7 +75,15 @@ import {
   ratingRuleFor,
   type RatingRule,
 } from '../rating-map.ts'
-import { listResourceSpecs, rateProducts, readPrice, type RateAnswer, type RateProduct } from '../bss.ts'
+import {
+  listResourceSpecs,
+  listServiceResourceTypes,
+  rateProducts,
+  readPrice,
+  type CatalogueOutcome,
+  type RateAnswer,
+  type RateProduct,
+} from '../bss.ts'
 
 /** The record this tool writes. */
 const COST_FILE = 'cost.json'
@@ -89,13 +98,29 @@ interface Quote {
   readonly monthly: number
   readonly listMonthly: number
   readonly currency: string
+  /** The cost classification: a figure came back from the rating API. */
+  readonly class: 'billable'
 }
 
-/** A resource the tool could not price, and why. */
+/** A resource whose cost this run could not establish, and why. */
 interface Unpriced {
   readonly address: string
   readonly type: string
   readonly reason: string
+  /**
+   * The cost classification: the resource is real and its cost was NOT
+   * established — an unreadable catalogue, a spec from a variable, a type
+   * with no billing rule. Never read as free: a type that carries no charge
+   * of its own is classified outright and recorded under `known_free`
+   * instead.
+   */
+  readonly class: 'unknown'
+}
+
+/** A resource type that carries no charge of its own, recorded rather than dropped. */
+interface KnownFree {
+  readonly address: string
+  readonly type: string
 }
 
 /**
@@ -180,28 +205,37 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       + `Its projects are in: ${subscribed.join(', ')}.`,
     )
   }
-  const catalogues = new Map<string, readonly string[]>()
+  const catalogues = new Map<string, CatalogueOutcome>()
   // Specs are per (service, resource type, region), and the catalogue above is
   // per service — different questions, so different caches.
-  const specsCache = new Map<string, readonly string[]>()
+  const specsCache = new Map<string, CatalogueOutcome>()
 
   const unpriced: Unpriced[] = []
+  const knownFree: KnownFree[] = []
   const quotable: { resource: PlannedResource, product: RateProduct }[] = []
+  /** Record a resource whose cost this run could not establish, and why. */
+  const report = (resource: PlannedResource, reason: string): void => {
+    unpriced.push({ address: resource.address, type: resource.type, reason, class: 'unknown' })
+  }
 
   for (const [index, resource] of ruleful.entries()) {
     const rule = ratingRuleFor(resource.type)
     if (rule === undefined) {
-      // Only reported when it would cost money: a network resource has no price
-      // of its own, and listing every VPC as "unpriced" would bury the ones that
-      // matter.
+      // A type with no billing rule is one of two facts: the network fabric,
+      // which carries no charge of its own, or a billable product this module
+      // cannot classify. The free kind is recorded rather than dropped, so the
+      // record states every resource's classification and a reader can tell
+      // "free" from "not priced" without re-deriving the free list — and the
+      // billable kind is reported, because a total that silently omits it
+      // understates the bill.
       if (looksBillable(resource)) {
-        unpriced.push({
-          address: resource.address,
-          type: resource.type,
-          reason: 'this module has no billing classification for that resource type, and '
-            + 'guessing one attaches a price to the wrong product. Quote it through '
-            + 'aishell__openapi_request if you know its cloud_service_type and resource_type.',
-        })
+        report(resource,
+          'this module has no billing classification for that resource type, and '
+          + 'guessing one attaches a price to the wrong product. Quote it through '
+          + 'aishell__openapi_request if you know its cloud_service_type and resource_type.',
+        )
+      } else {
+        knownFree.push({ address: resource.address, type: resource.type })
       }
       continue
     }
@@ -226,16 +260,13 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       : readSpec
     if (spec === undefined) {
       const names = rule.fixedSpec ?? rule.specAttribute ?? rule.specAttributes.join('/')
-      unpriced.push({
-        address: resource.address,
-        type: resource.type,
-        reason:
-          `the plan holds no concrete value for `
-          + `${names}`
-          + `${rule.attributeBlock === undefined ? '' : ` inside ${rule.attributeBlock}`} — it `
-          + 'is a value terraform only knows at apply time, so nothing can be priced now. '
-          + 'Write it as a literal in the .tf and plan again.',
-      })
+      report(resource,
+        `the plan holds no concrete value for `
+        + `${names}`
+        + `${rule.attributeBlock === undefined ? '' : ` inside ${rule.attributeBlock}`} — it `
+        + 'is a value terraform only knows at apply time, so nothing can be priced now. '
+        + 'Write it as a literal in the .tf and plan again.',
+      )
       continue
     }
 
@@ -249,16 +280,13 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
     // was given, so the two agree.
     const resourceRegion = resource.region === '' ? fallbackRegion : resource.region
     if (resourceRegion === '') {
-      unpriced.push({
-        address: resource.address,
-        type: resource.type,
-        reason:
-          'the plan does not say which region this resource is provisioned in, and a price is '
-          + 'per region. Its provider block sets `region` from an expression, so terraform has '
-          + 'not resolved it yet. Write the region as a literal in the provider block '
-          + '(provider "huaweicloud" { region = "cn-north-4" }) and plan again. '
-          + `This account is subscribed to: ${subscribed.join(', ')}.`,
-      })
+      report(resource,
+        'the plan does not say which region this resource is provisioned in, and a price is '
+        + 'per region. Its provider block sets `region` from an expression, so terraform has '
+        + 'not resolved it yet. Write the region as a literal in the provider block '
+        + '(provider "huaweicloud" { region = "cn-north-4" }) and plan again. '
+        + `This account is subscribed to: ${subscribed.join(', ')}.`,
+      )
       continue
     }
     let resourceSpec = spec
@@ -267,31 +295,41 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       const image = firstString(resource.after, ['image_id', 'image_name'])
       const suffix = platformSuffixOf(image === undefined ? undefined : images.get(image))
       if (suffix === undefined) {
-        unpriced.push({
-          address: resource.address,
-          type: resource.type,
-          reason: image === undefined
+        report(resource,
+          image === undefined
             ? 'the plan names no image, so the platform is unknown — and Linux and Windows '
               + 'bill at different rates for one flavour. A price for the wrong one is a wrong '
               + 'number rather than a missing one.'
             : `image "${image}" is not a public image in this region, so its platform is `
               + 'unknown. Ask aishell__lookup_specs for the ids this region offers.',
-        })
+        )
         continue
       }
       resourceSpec = `${spec}.${suffix}`
     }
 
     const catalogue = await catalogueFor(rule.serviceType, catalogues, credentials)
-    const resourceType = chooseResourceType(rule, catalogue)
+    if (!catalogue.ok) {
+      // A catalogue that could not be READ is a call failure, and it must not
+      // borrow the wording of a catalogue that answered "not sold here": the
+      // first asks for a retry or another price source, the second for a
+      // different region — opposite remedies, so the two texts must differ.
+      report(resource,
+        `the price catalogue could not be read: ${catalogue.failure}. That is a failure of `
+        + 'the call, not a fact about the region — this resource\'s price was not established '
+        + 'either way. Retry price_resources; if the failure persists, the user can agree to '
+        + 'a figure from a source they trust and terraform_apply\'s cost_confirmation records '
+        + 'that agreement for the cost gate.',
+      )
+      continue
+    }
+    const resourceType = chooseResourceType(rule, catalogue.codes)
     if (resourceType === undefined) {
-      unpriced.push({
-        address: resource.address,
-        type: resource.type,
-        reason: `the catalogue lists nothing under ${rule.serviceType} that matches what this `
-          + `resource is (${rule.resourceTypeHint ?? 'its own service code'}). The product may `
-          + 'not be sold in this region.',
-      })
+      report(resource,
+        `the catalogue lists nothing under ${rule.serviceType} that matches what this `
+        + `resource is (${rule.resourceTypeHint ?? 'its own service code'}). The product may `
+        + 'not be sold in this region.',
+      )
       continue
     }
 
@@ -306,13 +344,11 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       // one — a DCS `capacity` or an EVS `size` that came from a variable. Sending
       // it without a size answers "product not found", which reads as a wrong
       // classification rather than a missing number.
-      unpriced.push({
-        address: resource.address,
-        type: resource.type,
-        reason: `this resource is sold by capacity, and the plan holds no concrete value for `
-          + `${rule.capacityBlock === undefined ? '' : `${rule.capacityBlock}.`}`
-          + `${rule.capacityAttribute}. Write it as a literal in the .tf and plan again.`,
-      })
+      report(resource,
+        `this resource is sold by capacity, and the plan holds no concrete value for `
+        + `${rule.capacityBlock === undefined ? '' : `${rule.capacityBlock}.`}`
+        + `${rule.capacityAttribute}. Write it as a literal in the .tf and plan again.`,
+      )
       continue
     }
 
@@ -336,24 +372,29 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
     // does not.
     if (rule.fixedSpec !== undefined) {
       const sold = await specsFor(rule, resourceType, resourceRegion, specsCache, credentials)
-      if (sold.length === 0) {
-        unpriced.push({
-          address: resource.address,
-          type: resource.type,
-          reason: `nothing under ${rule.serviceType} is sold on demand in ${resourceRegion}, so `
-            + 'this resource has no on-demand price here. That is a fact about the region, not '
-            + 'about the configuration — the same resource is priced in a region that sells it.',
-        })
+      if (!sold.ok) {
+        report(resource,
+          `the on-demand spec list for ${rule.serviceType} in ${resourceRegion} could not be `
+          + `read: ${sold.failure}. That is a failure of the call, not a fact about the region. `
+          + 'Retry price_resources, or let the user confirm a figure from a source they trust '
+          + "via terraform_apply's cost_confirmation.",
+        )
         continue
       }
-      if (!sold.includes(rule.fixedSpec)) {
-        unpriced.push({
-          address: resource.address,
-          type: resource.type,
-          reason: `${rule.fixedSpec} is not among the specs sold on demand in ${resourceRegion}. `
-            + `The region offers: ${sold.slice(0, 8).join(', ')}`
-            + `${sold.length > 8 ? `, and ${sold.length - 8} more` : ''}. `,
-        })
+      if (sold.codes.length === 0) {
+        report(resource,
+          `nothing under ${rule.serviceType} is sold on demand in ${resourceRegion}, so `
+          + 'this resource has no on-demand price here. That is a fact about the region, not '
+          + 'about the configuration — the same resource is priced in a region that sells it.',
+        )
+        continue
+      }
+      if (!sold.codes.includes(rule.fixedSpec)) {
+        report(resource,
+          `${rule.fixedSpec} is not among the specs sold on demand in ${resourceRegion}. `
+          + `The region offers: ${sold.codes.slice(0, 8).join(', ')}`
+          + `${sold.codes.length > 8 ? `, and ${sold.codes.length - 8} more` : ''}. `,
+        )
         continue
       }
     }
@@ -399,20 +440,14 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
   for (const entry of quotable) {
     const answer = answers.get(entry.product.id)
     if (answer === undefined || !answer.ok) {
-      unpriced.push({
-        address: entry.resource.address,
-        type: entry.resource.type,
-        reason: answer?.failure?.detail ?? 'the rating API returned no answer for this product.',
-      })
+      report(entry.resource,
+        answer?.failure?.detail ?? 'the rating API returned no answer for this product.',
+      )
       continue
     }
     const price = readPrice(answer.body, entry.product.id)
     if (price === undefined) {
-      unpriced.push({
-        address: entry.resource.address,
-        type: entry.resource.type,
-        reason: 'the rating API answered without a price for this product.',
-      })
+      report(entry.resource, 'the rating API answered without a price for this product.')
       continue
     }
     quotes.push({
@@ -423,6 +458,7 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       monthly: round(price.amount),
       listMonthly: round(price.listAmount),
       currency: price.currency,
+      class: 'billable',
     })
   }
 
@@ -432,6 +468,25 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
   const currency = amounts.currencies[0] ?? 'CNY'
   const total = amounts.total
   const nothingBillable = statesNothingBillable(quotes.length, unpriced.length)
+  const tfHash = await computeTfHash(deployment)
+
+  // A confirmation the user gave for THIS configuration survives a re-price:
+  // it is anchored to the digest, not to the file. A re-price that still quotes
+  // nothing keeps it — the catalogue is still unreadable and the user's
+  // agreement to a manual figure still stands; a re-price that quotes something
+  // drops it, because the API itself now answers and a manual source must not
+  // read as the basis of the figures.
+  let carriedConfirmation: CostConfirmation | undefined
+  if (quotes.length === 0) {
+    try {
+      carriedConfirmation = confirmationToCarry(
+        JSON.parse(await readFile(join(deployment, COST_FILE), 'utf8')),
+        tfHash,
+      )
+    } catch {
+      // No prior record, or one that is not JSON: nothing to carry.
+    }
+  }
   try {
     await writeFile(join(deployment, COST_FILE), JSON.stringify({
       currency,
@@ -445,12 +500,17 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       // deployment touches — a plan may span several, so there is no single
       // deployment-wide region to record instead.
       regions: [...new Set(quotes.map(quote => quote.region))].sort(),
-      tf_hash: await computeTfHash(deployment),
+      tf_hash: tfHash,
       plan_file: PLAN_FILE,
       nothing_billable: nothingBillable,
       items: quotes,
+      // The types that carry no charge of their own, recorded so the record
+      // classifies every resource: without this list, a reader cannot tell
+      // "classified free" from "left out".
+      known_free: knownFree,
       unpriced,
       total_monthly: total,
+      ...(carriedConfirmation === undefined ? {} : { cost_confirmation: carriedConfirmation }),
     }, null, 2))
     // The snapshot flag is informational: `runCostGate` reads COST_FILE itself,
     // so a failure here cannot weaken the gate. Swallowed rather than reported
@@ -471,10 +531,17 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
     ...(singleCurrency ? {} : { currencies: amounts.currencies }),
     priced_at: pricedAt,
     items: quotes,
+    known_free: knownFree,
     unpriced,
     total_monthly: total,
     ...(nothingBillable ? { nothing_billable: true } : {}),
-    summary: { priced: quotes.length, unpriced: unpriced.length, total_monthly: total },
+    ...(carriedConfirmation === undefined ? {} : { cost_confirmation: carriedConfirmation }),
+    summary: {
+      priced: quotes.length,
+      known_free: knownFree.length,
+      unpriced: unpriced.length,
+      total_monthly: total,
+    },
     next: [
       nothingBillable
         ? 'Nothing in this plan carries a charge of its own — a network of VPCs, subnets and '
@@ -489,6 +556,13 @@ async function handlePrice(deployment: string): Promise<ToolResult> {
       unpriced.length > 0
         ? `Say plainly that ${unpriced.length} resource(s) are NOT priced and why — a total `
           + 'that silently omits them understates the bill.'
+        : '',
+      quotes.length === 0 && unpriced.length > 0
+        ? 'Every billable resource came back unpriced (class unknown — the cost was not '
+          + 'established, which is never the same as free). If the reasons name unreadable '
+          + 'catalogues rather than fixable configuration gaps, the user can agree to figures '
+          + "from a source they trust; terraform_apply's cost_confirmation records that "
+          + 'agreement and is the only way this record passes the cost gate.'
         : '',
       'Get the user\'s agreement on the specification and the cost before applying.',
     ].filter(line => line !== '').join(' '),
@@ -859,36 +933,25 @@ export function availabilityZoneOf(resource: PlannedResource): string | undefine
  * The resource types a service sells, from the catalogue.
  *
  * Cached per service for the life of one call: a deployment with four instances
- * asks once, not four times.
+ * asks once, not four times. The cache holds the failure too — a catalogue one
+ * resource could not read, the next resource cannot either, and asking again
+ * per resource would spend one round trip per resource on the same answer.
  *
  * @param serviceType - the BSS service code.
  * @param cache - the per-call cache.
- * @param credentials - the region's credentials.
- * @returns the codes, empty when the catalogue could not be read.
+ * @param credentials - the pair to sign with.
+ * @returns the codes, or the failure that prevented reading them.
  */
 async function catalogueFor(
   serviceType: string,
-  cache: Map<string, readonly string[]>,
+  cache: Map<string, CatalogueOutcome>,
   credentials: Credentials,
-): Promise<readonly string[]> {
+): Promise<CatalogueOutcome> {
   const cached = cache.get(serviceType)
   if (cached !== undefined) return cached
-  const url = new URL(
-    `https://bss.myhuaweicloud.com/v2/products/service-resources`
-    + `?service_type_code=${encodeURIComponent(serviceType)}&limit=100`,
-  )
-  const response = await signedHttp('GET', url, '', {}, credentials)
-  if (response.status !== 200) {
-    cache.set(serviceType, [])
-    return []
-  }
-  const parsed = JSON.parse(response.body) as { infos?: { basic_info?: { resource_type_code?: unknown } }[] }
-  const codes = (parsed.infos ?? []).flatMap((info) => {
-    const code = info.basic_info?.resource_type_code
-    return typeof code === 'string' ? [code] : []
-  })
-  cache.set(serviceType, codes)
-  return codes
+  const fetched = await listServiceResourceTypes(credentials, serviceType)
+  cache.set(serviceType, fetched)
+  return fetched
 }
 
 /**
@@ -954,6 +1017,30 @@ export function statesNothingBillable(quoted: number, unpriced: number): boolean
 }
 
 /**
+ * The confirmation a prior record of THIS configuration carried, when a
+ * re-price still quotes nothing.
+ *
+ * The digest is the whole test: an agreement the user gave was to figures for
+ * one configuration, and a record of a different configuration carries no
+ * agreement of theirs — carrying it would let a stale "I agree" stand behind a
+ * design they never saw. The shape check is {@link isCostConfirmation}, so a
+ * hand-planted field of any other shape does not carry either.
+ *
+ * @param prior - the parsed previous `cost.json`, when one exists.
+ * @param tfHash - the digest of the configuration this run priced.
+ * @returns the confirmation to keep, or `undefined` when there is none.
+ */
+export function confirmationToCarry(
+  prior: unknown,
+  tfHash: string,
+): CostConfirmation | undefined {
+  if (prior === null || typeof prior !== 'object') return undefined
+  const record = prior as { tf_hash?: unknown, cost_confirmation?: unknown }
+  if (record.tf_hash !== tfHash) return undefined
+  return isCostConfirmation(record.cost_confirmation) ? record.cost_confirmation : undefined
+}
+
+/**
  * The monthly total of a set of quotes, and the currencies it spans.
  *
  * A total is only meaningful inside one currency. The rating API answers in the
@@ -991,22 +1078,22 @@ export function quoteTotal(
  * from another.
  *
  * @param rule - the rating rule, for its service code.
- * @param resourceType - the code `catalogueFor` resolved for this service. Passed
- *   in rather than derived, so the spec query asks about the same product the
- *   price inquiry will bill against; a second derivation could disagree and
- *   report "not sold here" about a product that is.
+ * @param resourceType - the code the service catalogue resolved for this
+ *   product. Passed in rather than derived, so the spec query asks about the
+ *   same product the price inquiry will bill against; a second derivation could
+ *   disagree and report "not sold here" about a product that is.
  * @param region - the region to ask about.
  * @param cache - the per-call cache.
  * @param credentials - the pair to sign with.
- * @returns the spec codes, empty when the region sells none.
+ * @returns the spec codes, or the failure that prevented reading them.
  */
 async function specsFor(
   rule: RatingRule,
   resourceType: string,
   region: string,
-  cache: Map<string, readonly string[]>,
+  cache: Map<string, CatalogueOutcome>,
   credentials: Credentials,
-): Promise<readonly string[]> {
+): Promise<CatalogueOutcome> {
   const key = `${rule.serviceType}\u0000${resourceType}\u0000${region}`
   const cached = cache.get(key)
   if (cached !== undefined) return cached

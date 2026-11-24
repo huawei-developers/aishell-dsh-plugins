@@ -138,7 +138,7 @@ const FLOW: readonly WorkflowStep[] = [
   },
   {
     requires: ['terraform_examples_export'],
-    text: `   ${tool('terraform_examples_export')} — write \`.tf\` examples to a directory. That directory is a reference target, not the deployment workspace.`,
+    text: `   ${tool('terraform_examples_export')} — export the provider's own \`.tf\` examples to a reference directory, and do it BEFORE writing any resource block: for each resource type the design uses, read that type's example first and prefer its shape over one assembled from the schema alone. The examples are the provider's tested usage — which ID a field takes (a VPC subnet's \`id\` is not the ID an ELB wants), which fields must appear together, in what order a stack assembles. The schema lists attributes; it does not say how they combine, and the examples are where that lives. That directory is a reference target, not the deployment workspace.`,
   },
   {
     requires: ['validate_design'],
@@ -161,6 +161,14 @@ const FLOW: readonly WorkflowStep[] = [
      ★ An import does NOT check that the block you wrote matches the resource that exists — it records what the cloud holds. Call ${tool('terraform_plan')} straight after each import and show the user the diff. A non-empty diff means applying would CHANGE a resource they asked you to leave alone, possibly by replacing it. Fix the block until the plan shows no change, or get explicit agreement that the change is wanted.
    - Create: ${tool('lookup_specs')} takes \`region\` and \`availability_zone\` and lists the flavours and images that region actually sells there, with each flavour's vCPUs, memory and disk and each image's OS and minimums. Both are required: a flavour exists per zone in a region, and a catalogue listed for one region says nothing about another. Pass the region from the provider block. Call it BEFORE writing the resource block: \`flavor_id\` and \`image_id\` are values only the region knows, and an invented one passes \`terraform validate\` (it checks only that the value is a string) and fails at apply.
      Pick a flavour and an image whose minimum disk and memory the flavour can meet, and state the choice to the user — this is the decision the price hangs on.`,
+  },
+  {
+    // The later gate for the same habit: the network stage covers the first
+    // .tf files, this line covers every resource type added after them. A
+    // continuation (`requires` naming what the text names, three-space
+    // indent), so it drops with the tools and renumbers with the flow.
+    requires: ['terraform_examples_export', 'provider_schema'],
+    text: `   ${tool('terraform_examples_export')} — before writing a resource type that is not yet in the \`.tf\`, read that type's example from the exported directory and follow its shape: ${tool('provider_schema')} lists the attributes one by one, the example shows how they go together.`,
   },
   {
     requires: ['terraform_plan'],

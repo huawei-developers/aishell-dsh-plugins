@@ -18,7 +18,11 @@ export function registerExamplesTool(registrar: ToolRegistrar): void {
       description:
         "Export HuaweiCloud terraform provider examples (.tf reference files) " +
         "to a target directory. Organized by cloud service category (ecs, vpc, " +
-        "rds, ...). Serve as cross-resource assembly templates. Note: example " +
+        "rds, ...). Serve as cross-resource assembly templates: call it before " +
+        "writing any .tf resource block, and read the example for each resource " +
+        "type you are about to use — the examples show how attributes combine " +
+        "(which ID a field takes, which fields go together) in ways the schema " +
+        "does not. Note: example " +
         "providers.tf may contain access_key lines from the provider's own " +
         "examples — IGNORE " +
         "those (credentials go via env vars, never in .tf).",

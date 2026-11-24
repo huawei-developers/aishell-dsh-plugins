@@ -580,6 +580,29 @@ describe('aishell-deploy — the workflow section', () => {
     expect(numbers).toEqual(numbers.map((_, index) => index + 1))
   })
 
+  it('tells the model to read the examples before writing any resource block', () => {
+    // The examples corpus is the only place the provider's own usage idioms
+    // live (which ID a field takes, which fields go together); the schema
+    // lists attributes one by one. Without this instruction the corpus ships
+    // in the package and is never opened — measured in the 2026-11-20
+    // production session: 93 tool calls, 0 of them this tool.
+    apply(makeCtx().ctx, makeConfig())
+
+    const text = workflowSection?.text({ scope: undefined }) ?? ''
+    expect(text).toContain('aishell__terraform_examples_export')
+    expect(text).toContain('BEFORE writing any resource block')
+  })
+
+  it('drops the examples guidance when the examples tool is restricted away', () => {
+    // Both flow lines naming the tool require it, so a narrowed toolset loses
+    // the guidance rather than inviting a call it cannot make.
+    apply(makeCtx().ctx, makeConfig())
+    hiddenTools.add('aishell__terraform_examples_export')
+
+    const text = workflowSection?.text({ scope: undefined }) ?? ''
+    expect(text).not.toContain('aishell__terraform_examples_export')
+  })
+
   it('names every tool by the name the model calls', () => {
     // A guide that names `terraform_apply` when the model must call
     // `aishell__terraform_apply` sends it to a tool that does not exist.
@@ -588,7 +611,7 @@ describe('aishell-deploy — the workflow section', () => {
 
     for (const raw of [
       'create_deployment', 'validate_design', 'lookup_specs', 'price_resources',
-      'apiexplorer',
+      'apiexplorer', 'terraform_examples_export',
       'terraform_init', 'terraform_plan', 'terraform_apply', 'terraform_destroy',
       'terraform_refresh', 'terraform_state', 'terraform_import',
     ]) {

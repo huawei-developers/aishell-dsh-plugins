@@ -21,6 +21,7 @@
  */
 
 import type { Context, Volatile } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import z from '@deepseek-ai/schemastery'
 // Type-only: pulls the ctx.connection merge (the authenticated fetch registry).
 import type {} from '@deepseek-ai/dsh-client-connection'
@@ -288,8 +289,9 @@ function isRejection(status: number): boolean {
  * trigger: it discards what is stored. The type is what keeps that decision
  * from being re-derived, differently, at every call site.
  */
-class CredentialRejectedError extends Error {
+class CredentialRejectedError extends HarnessError {
   override readonly name = 'CredentialRejectedError'
+  constructor(message: string) { super(message, 'CREDENTIAL_REJECTED') }
 }
 
 /**

@@ -20,10 +20,26 @@
  * @module @huaweidevtools/aishell-dsh-e2b/errors
  */
 
-/** A failure whose text is already the message the model should see. */
-export class SandboxToolError extends Error {
+import { HarnessError } from '@deepseek-ai/dsh-error'
+
+/**
+ * A failure whose text is already the message the model should see.
+ *
+ * Extends `HarnessError` so the failure reaches the model with its code, not
+ * only its sentence. The host's tool pipeline keeps `{ name, code }` only for a
+ * `HarnessError`; anything else arrives as text alone, and a caller that needed
+ * to tell one failure from another would have to parse the message — the thing
+ * the host's own comment forbids.
+ *
+ * The code is `SANDBOX_TOOL` for every failure this module raises: they share
+ * the property that matters to a caller (the text is already the answer), and
+ * the SDK-specific distinction lives in `REMEDIES` below rather than in the
+ * code, because that distinction is about which remedy to show, not about how
+ * the failure should be routed.
+ */
+export class SandboxToolError extends HarnessError {
   constructor(message: string) {
-    super(message)
+    super(message, 'SANDBOX_TOOL')
     this.name = 'SandboxToolError'
   }
 }

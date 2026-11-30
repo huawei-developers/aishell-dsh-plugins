@@ -308,6 +308,53 @@ export interface LoginWindow {
 }
 
 /**
+ * Open the login page itself, without a staging tab.
+ *
+ * The call is made after an `await`, with the user gesture spent, so it may be
+ * refused: `window.open` returns `null` and the running card's link remains
+ * the route in. A window that is created arrives already pointed at the login
+ * page, so nothing is navigated later and the opener reference is cut instead
+ * — the login page must not hold a handle back.
+ *
+ * The URL is named in this call because it exists by then; a staging tab
+ * exists only to hold the gesture until it does.
+ */
+export function openLoginWindowDirect(url: string): void {
+  const opened = window.open(url, '_blank')
+  try {
+    // `noopener` in the features string would make `window.open` return null
+    // by specification, so the reference is cut afterwards instead — the same
+    // protection the staging tab gets.
+    if (opened !== null) opened.opener = null
+  } catch {
+    // Cross-origin windows refuse the assignment; the reference is already
+    // useless to us either way, so this is not a failure.
+  }
+}
+
+/**
+ * Deliver the login URL to whatever the person's click produced.
+ *
+ * A staging window that exists is navigated to the URL: it is the window the
+ * gesture bought, and the one the person expects to become the login page.
+ * With no staging window the URL is opened directly instead — the refusal
+ * would otherwise end the automatic open although the URL exists by then. A
+ * refused direct open costs the automatic open and nothing else: the running
+ * card's link remains the route in, and this function does not throw.
+ *
+ * @param tab - the staging window the click opened, or `undefined` when the
+ *   browser refused it.
+ * @param url - the login page the host just projected.
+ */
+export function deliverLoginUrl(tab: LoginWindow | undefined, url: string): void {
+  if (tab === undefined) {
+    openLoginWindowDirect(url)
+    return
+  }
+  tab.navigate(url)
+}
+
+/**
  * Open a blank tab, subject to the current user gesture.
  *
  * `undefined` means the browser gave back no window — a blocker, a popup

@@ -43,7 +43,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from './locales.ts'
 import { CREDENTIAL_URL, type CredentialStatus, type SaveVerdict } from './credential-status.ts'
 import type { BrowserLoginHandle } from './login-flow.ts'
-import { openLoginWindow } from './login-flow.ts'
+import { openLoginWindow, deliverLoginUrl } from './login-flow.ts'
 import { decodeOutcome } from '../login-status.ts'
 import { browserButton, formatCountdown, type BrowserButtonState, type LoginPhase } from './card-state.ts'
 import {
@@ -370,7 +370,7 @@ export function CredentialRequestForm(props: CredentialRequestFormProps): ReactN
       setBrowserError(t('form.browser.startFailed'))
       return
     }
-    tab?.navigate(handle.loginUrl)
+    deliverLoginUrl(tab, handle.loginUrl)
     setLogin(handle)
     setPhase('running')
     // A service that reports no window leaves both unset: there is nothing to

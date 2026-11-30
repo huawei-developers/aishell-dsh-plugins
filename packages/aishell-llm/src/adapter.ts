@@ -749,10 +749,10 @@ export class GatewayAdapter extends LlmAdapter {
   /**
    * Read the AK/SK pair from the credential store.
    *
-   * Delegates to the shared reader: this adapter, `aishell-e2b`,
-   * `aishell-credentials` and `aishell-deploy` all read the same record, and a
-   * local copy of that rule is how two of them end up disagreeing about what
-   * "credentials are configured" means.
+   * Delegates to the shared reader: this adapter, `aishell-e2b` and
+   * `aishell-credentials` all read the same record, and a local copy of that
+   * rule is how two of them end up disagreeing about what "credentials are
+   * configured" means.
    *
    * Read per request, never captured — that is what makes a rotation in the
    * credential form apply to the very next call.

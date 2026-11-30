@@ -1,0 +1,61 @@
+{
+  "name": "@huaweidevtools/aishell-dsh-huaweicloud",
+  "description": "Huawei Cloud as an operations target — an AK/SK account whose APIs are reached by signed HTTPS, with a per-call read/write answer",
+  "version": "0.0.39",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huawei-developers/aishell-dsh-plugins.git",
+    "directory": "packages/aishell-huaweicloud"
+  },
+  "type": "module",
+  "scripts": {
+    "build:bundle": "tsdown && node ../../scripts/copy-data.mjs aishell-huaweicloud",
+    "prepublishOnly": "node ../../scripts/check-packages.mjs --prepublish --only aishell-huaweicloud"
+  },
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "lib/data/**/*",
+    "cordis.patch.yml"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "jsonpath-plus": "^10.4.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
+    "@huaweidevtools/aishell-dsh-kubernetes": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
+    "@huaweidevtools/aishell-dsh-kubernetes": "workspace:*",
+    "tsdown": "^0.10.0",
+    "typescript": "^5.7.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -135,8 +135,8 @@ function fingerprintDecrypt(data: Buffer): string {
  * Resolve the directory holding the encrypted credentials file.
  *
  * An explicit `config.credentialsDir` wins; otherwise `<DSH_HOME>/credentials`,
- * resolved by the shared `paths` module so the terraform cache in
- * `aishell-deploy` cannot drift to a different home.
+ * resolved by the shared `paths` module so every consumer of the same directory
+ * agrees on where it is.
  *
  * Builds are separated by the *file name* — see `../scope.ts` — not by the
  * directory.

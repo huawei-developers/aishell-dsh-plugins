@@ -267,9 +267,9 @@ describe('aishell-handbook — the text', () => {
   })
 
   it('says a flip takes effect immediately', () => {
-    // The host route writes the module state the gate reads on the next call
-    // (`setMode` in `aishell-deploy`), so there is no restart and nothing to
-    // reconnect. The wording says so rather than leaving it implicit.
+    // A mode change is written into module state the gate reads on the next
+    // call, so there is no restart and nothing to reconnect. The wording says
+    // so rather than leaving it implicit.
     expect(HANDBOOK).toMatch(/takes effect immediately/)
   })
 

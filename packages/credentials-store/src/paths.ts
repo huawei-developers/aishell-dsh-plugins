@@ -3,16 +3,15 @@
  *
  * ## Why one definition
  *
- * `DSH_HOME` is the host's data directory, and two things in this repo derive
- * from it: the encrypted credentials file here, and the terraform cache in
- * `aishell-deploy`. Two resolutions of the same variable can disagree — a
- * trailing-slash difference, a different fallback — and the result is state
- * written to one directory and looked for in another. One definition makes that
- * impossible.
+ * `DSH_HOME` is the host's data directory, and several things in this repo
+ * derive from it: the encrypted credentials file here, the audit trail, and the
+ * target index `aishell-connectors` keeps. Two resolutions of the same variable
+ * can disagree — a trailing-slash difference, a different fallback — and the
+ * result is state written to one directory and looked for in another. One
+ * definition makes that impossible.
  *
- * It sits in the lower of the two packages because the dependency graph runs
- * that way: `aishell-deploy` already depends on this one, so a definition here
- * is reachable from there, while the reverse would be a cycle.
+ * It sits in the lowest package so every consumer can reach it without a
+ * cycle.
  *
  * @module @huaweidevtools/aishell-dsh-credentials-store/paths
  */

@@ -1,0 +1,33 @@
+{
+  "kind": "Config",
+  "apiVersion": "v1",
+  "preferences": {},
+  "clusters": [
+    {
+      "name": "internalCluster",
+      "cluster": {
+        "server": "https://172.16.251.233:5443",
+        "certificate-authority-data": "CA-DATA"
+      }
+    }
+  ],
+  "users": [
+    {
+      "name": "user",
+      "user": {
+        "client-certificate-data": "CERT-DATA",
+        "client-key-data": "KEY-DATA"
+      }
+    }
+  ],
+  "contexts": [
+    {
+      "name": "internal",
+      "context": {
+        "cluster": "internalCluster",
+        "user": "user"
+      }
+    }
+  ],
+  "current-context": "internal"
+}

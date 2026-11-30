@@ -1,0 +1,135 @@
+/**
+ * The write authorisation card.
+ *
+ * ## Where the geometry comes from
+ *
+ * The card replaces the composer, so it sits in the composer seat and takes the
+ * same width the input card would: `--dsh-composer-card-max-width` is the one
+ * variable the conversation publishes for that column, and a card that asked
+ * for a width of its own would be the seat's child not lining up with the input
+ * beneath it in every other state.
+ *
+ * ## Why the surface is the composer's own
+ *
+ * The composer card is `--dsw-specific-input-major` with a `border: 0` and an
+ * inset elevation stroke. Matching it is not decoration: the card is what the
+ * person sees *instead* of the composer for as long as a write is waiting, and
+ * a different surface at the same seat would read as a different control that
+ * displaced theirs.
+ */
+
+.frame {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 0 var(--dsh-composer-side-clearance, 16px);
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width, 46rem);
+  padding: 16px 20px 14px;
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-specific-input-major);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
+  text-wrap: pretty;
+}
+
+/*
+ * **The sentence under the heading: what the call lands on.**
+ *
+ * A target and an operation, or a route, or the credential a removal takes with
+ * it. It is prose the asker wrote, so it wraps at the card's width and keeps the
+ * line breaks it came with.
+ */
+.sentence {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * **The arguments keep the indentation the call sends.**
+ *
+ * A command, a JSON body, a manifest: each is read by its shape, and a face that
+ * reflows it loses the one thing the reader checks — so it stays monospaced and
+ * preformatted, scrolls sideways where a line is longer than the seat rather
+ * than widening the card, and caps its height so the decision's actions stay on
+ * screen past a long body.
+ *
+ * **No colouring, no disclosure, no copy button.** This is an approval card, not
+ * an inspector: the one question it answers is whether the bytes about to be
+ * sent are the ones meant. Every control added here is a control read past.
+ */
+.pre {
+  box-sizing: border-box;
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/*
+ * The arguments, under the sentence.
+ *
+ * **A labelled section rather than a bare block.** A person needs to know what
+ * these bytes are before reading them, and the label is that one word.
+ * `min-width: 0` keeps a long line scrolling inside its row instead of widening
+ * the card past the seat it was given.
+ */
+.arguments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.argumentsLabel {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/*
+ * Trailing edge, the way every dialog in the product places its actions.
+ *
+ * **The row wraps rather than clipping a label.** A connector names the verb its
+ * operation performs — "send this POST request" — and a fixed row would cut that
+ * word off at the card's edge. Wrapping keeps every label whole; `min-width: 0`
+ * on the buttons lets a long one shrink its padding before it overflows.
+ */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

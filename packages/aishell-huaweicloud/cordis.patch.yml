@@ -1,0 +1,18 @@
+# aishell-huaweicloud bundle patch: mounts the Huawei Cloud connector.
+#
+# The row carries no `config`: the connector is configured per account, and an
+# account is a *target* (a credential plus a route), not a setting of this
+# plugin. Nothing here names a region either — a region is where one request
+# goes, an argument of the operation, and the signature carries none (measured:
+# the same request signs identically in every region).
+#
+# It registers one connector into `ctx.connectors` and nothing else: no tools of
+# its own, no Host route, no process. The model reaches it through
+# `targets_run(target, op, args)`, so the tool surface stays the framework's six
+# and no cloud name reaches the model as a tool name.
+#
+# Mount `aishell-connectors` alongside it: that package is the framework this one
+# registers into.
+- insert:
+    - id: aishell-huaweicloud
+      name: '@huaweidevtools/aishell-dsh-huaweicloud'

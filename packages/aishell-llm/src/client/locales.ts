@@ -18,7 +18,7 @@ export const zh = {
   // half — where to enter AK/SK — because that is the one thing a fresh user
   // cannot guess.
   'provider.ready': '已就绪',
-  'provider.warn': '未就绪 — 凭据未配置（点击对话输入框上方的凭据按钮填写 AK/SK）',
+  'provider.warn': '未就绪 — 凭证未配置（点击对话输入框上方的凭证按钮填写 AK/SK）',
 } as const
 
 /** English dictionary. */

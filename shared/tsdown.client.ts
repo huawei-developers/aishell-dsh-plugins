@@ -22,6 +22,9 @@ import { transform } from 'lightningcss'
 
 /** Platform modules the shell shares into the frozen module table (0.1.6-alpha.2 cohort). */
 const PLATFORM_EXTERNALS: readonly string[] = [
+  // `zod` is in the shell's own main bundle (measured: its assets define `zod:`),
+  // so a dynamic bundle may require it instead of shipping a second copy.
+  'zod',
   'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-store',
@@ -93,6 +96,13 @@ export function clientBundle(id: string, libEntry: readonly string[]): UserConfi
     clean: false,
     sourcemap: true,
     external: isExternal,
+    // **Bundle what the module table does not carry.** Measured: the table holds
+    // `react`, `zod` and the shell's loader; it does NOT hold
+    // `@deepseek-ai/dsh-typert-protocol/remote-info`, so leaving that external
+    // makes the bundle a `require()` that throws at import ("missed the module
+    // table"). `isExternal` above already carves out the platform modules, so
+    // everything else comes in.
+    noExternal: [/.*/],
     outputOptions: {
       entryFileNames: 'client.js',
       banner: BANNER,

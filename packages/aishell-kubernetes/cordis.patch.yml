@@ -1,0 +1,9 @@
+# aishell-kubernetes bundle patch: mounts the Kubernetes connector.
+#
+# The row carries no `config`: Registers one connector into `ctx.connectors`. It is a target kind (a cluster a person configures with a kubeconfig) and a transport (it port-forwards inside an upstream stream).
+#
+# Mount `aishell-connectors` alongside it — that package is the framework this
+# one registers into.
+- insert:
+    - id: aishell-kubernetes
+      name: '@huaweidevtools/aishell-dsh-kubernetes'

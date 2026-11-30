@@ -18,15 +18,40 @@
     - id: aishell-brand
       name: '@huaweidevtools/aishell-dsh-brand'
 
-# from ../aishell-deploy
-- insert:
-    - id: aishell-deploy
-      name: '@huaweidevtools/aishell-dsh-deploy'
-
 # from ../aishell-recents
 - insert:
     - id: aishell-recents
       name: '@huaweidevtools/aishell-dsh-recents'
+
+# from ../aishell-connectors
+- insert:
+    - id: aishell-connectors
+      name: '@huaweidevtools/aishell-dsh-connectors'
+
+# from ../aishell-huaweicloud
+- insert:
+    - id: aishell-huaweicloud
+      name: '@huaweidevtools/aishell-dsh-huaweicloud'
+
+# from ../aishell-ssh
+- insert:
+    - id: aishell-ssh
+      name: '@huaweidevtools/aishell-dsh-ssh'
+
+# from ../aishell-kubernetes
+- insert:
+    - id: aishell-kubernetes
+      name: '@huaweidevtools/aishell-dsh-kubernetes'
+
+# from ../aishell-mysql
+- insert:
+    - id: aishell-mysql
+      name: '@huaweidevtools/aishell-dsh-mysql'
+
+# from ../aishell-redis
+- insert:
+    - id: aishell-redis
+      name: '@huaweidevtools/aishell-dsh-redis'
 
 # from ../aishell-huaweicloud-docs
 - insert:

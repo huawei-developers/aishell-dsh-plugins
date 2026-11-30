@@ -10,8 +10,13 @@ patchFrom:
   - ../aishell-llm
   - ../aishell-credentials
   - ../aishell-brand
-  - ../aishell-deploy
   - ../aishell-recents
+  - ../aishell-connectors
+  - ../aishell-huaweicloud
+  - ../aishell-ssh
+  - ../aishell-kubernetes
+  - ../aishell-mysql
+  - ../aishell-redis
   - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b
@@ -25,8 +30,13 @@ deps:
   - ../aishell-llm
   - ../aishell-credentials
   - ../aishell-brand
-  - ../aishell-deploy
   - ../aishell-recents
+  - ../aishell-connectors
+  - ../aishell-huaweicloud
+  - ../aishell-ssh
+  - ../aishell-kubernetes
+  - ../aishell-mysql
+  - ../aishell-redis
   - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b

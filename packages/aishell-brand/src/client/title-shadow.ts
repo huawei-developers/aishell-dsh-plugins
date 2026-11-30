@@ -12,7 +12,7 @@
  * setTitle on the main window, so the window title follows
  * document.title and this single seam covers both.
  *
- * Shadowing is a default, not a force (plan §2.2): install() and the
+ * Shadowing is a default, not a force: install() and the
  * disposer it returns are symmetric, so disabling the plugin restores
  * the official title behavior exactly.
  *

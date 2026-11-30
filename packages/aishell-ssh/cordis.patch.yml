@@ -1,0 +1,9 @@
+# aishell-ssh bundle patch: mounts the SSH transport.
+#
+# The row carries no `config`: Registers one connector into `ctx.connectors`. It declares `protocol: 'ssh'` and no `kind`: nobody configures an "SSH target", and a hop finds it by that protocol name.
+#
+# Mount `aishell-connectors` alongside it — that package is the framework this
+# one registers into.
+- insert:
+    - id: aishell-ssh
+      name: '@huaweidevtools/aishell-dsh-ssh'

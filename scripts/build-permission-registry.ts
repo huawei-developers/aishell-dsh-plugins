@@ -434,6 +434,14 @@ const SUPPLEMENTS: readonly {
   readonly host: string
   readonly path: string
   readonly name: string
+  /**
+   * Set when the metadata *carries* this operation and classifies it wrongly.
+   *
+   * `"classifier"` means: the entry is here to correct a name-based guess, not
+   * to fill a gap. The build refuses such an entry without evidence that names
+   * why the classification is wrong — see {@link addSupplements}.
+   */
+  readonly override?: "classifier"
   readonly evidence: string
 }[] = [
   {
@@ -445,29 +453,63 @@ const SUPPLEMENTS: readonly {
       "two identical requests return byte-identical bodies; unknown service/resource/region "
       + "returns an empty cloud_service_basics list, creating nothing",
   },
+  {
+    method: "POST",
+    host: "cce.cn-north-4.myhuaweicloud.com",
+    path: "/api/v3/projects/{project_id}/clusters/{cluster_id}/clustercert",
+    name: "CreateKubernetesClusterCert",
+    override: "classifier",
+    evidence:
+      "The classifier's only signal is the `Create` prefix: accessLevel is null and the summary is "
+      + "\"获取集群证书\". Its one request field is `duration`, and the response is a kubeconfig. "
+      + "Measured against a real account: it returns a certificate and changes no cluster, node or "
+      + "account resource",
+  },
 ]
 
 /**
  * Merge the supplements into the read set.
  *
- * Applied AFTER the conflict rule, so a supplemented path that metadata
- * classifies as a mutation loses: the write-wins rule exists because one regex
- * cannot tell the two apart, and a hand entry is not evidence to the contrary.
+ * **Two reasons an entry is here, and they are admitted differently.**
+ *
+ * A **gap** — the metadata carries nothing for this path — is admitted on the
+ * entry's own evidence. The write-wins rule does not apply, because there is no
+ * classification to conflict with.
+ *
+ * A **correction** — the metadata carries the path and calls it a mutation — is
+ * refused unless the entry says `override: "classifier"`, and the build refuses
+ * that flag on its own without evidence naming why the guess was wrong. The
+ * write-wins rule stays for everything else: one regex cannot tell `GET /x/1`
+ * from `DELETE /x/1`, so a hand entry is not evidence on its own. What the flag
+ * buys is the one case the rule cannot express — an operation the classifier
+ * read from its name, where the name is the thing that misled it.
+ *
+ * **An override rewrites the level, not just the read set.** The artifact is
+ * built by filtering on `levels` one last time, so adding a pattern there alone
+ * would be dropped again on the way out.
  *
  * @param reads - the read set, mutated in place.
- * @param levels - regex → level from the metadata, for the conflict check.
+ * @param levels - regex → level from the metadata, rewritten for an override.
  * @param report - build counters, updated in place.
  */
 function addSupplements(
   reads: Map<string, Map<string, Set<string>>>,
-  levels: ReadonlyMap<string, "read" | "write">,
+  levels: Map<string, "read" | "write">,
   report: Record<string, number>,
 ): void {
   for (const entry of SUPPLEMENTS) {
     const source = toRegexSource(entry.path)
     if (levels.get(source) === "write") {
-      report["supplementConflicted"] = (report["supplementConflicted"] ?? 0) + 1
-      continue
+      // An override has to carry a reason beyond "I checked". `evidence` is
+      // already required, so this asks for the part that matters here: what
+      // about the metadata made the classification wrong.
+      const corrects = entry.override === "classifier" && /accesslevel|null|prefix|name/i.test(entry.evidence)
+      if (!corrects) {
+        report["supplementConflicted"] = (report["supplementConflicted"] ?? 0) + 1
+        continue
+      }
+      report["supplementOverrode"] = (report["supplementOverrode"] ?? 0) + 1
+      levels.set(source, "read")
     }
     const label = hostLabel(entry.host)
     let byLabel = reads.get(entry.method)
@@ -614,10 +656,17 @@ function build(dir: string): { artifact: RegistryArtifact; report: Record<string
 function main(): void {
   const check = process.argv.includes("--check");
   const dir = process.env["HCLOUD_METADATA_DIR"] ?? DEFAULT_METADATA_DIR;
-  // The artifact belongs to the package that reads it: `registry.ts` resolves it
-  // through `data-paths` as `lib/data/permission-registry.json`, whose source is
-  // this file. A path relative to this script would land at the repository root.
-  const output = new URL("../packages/aishell-deploy/src/data/permission-registry.json", import.meta.url);
+  // **The artifact belongs to the package that reads it, and the default is one
+  // path, not a list.** `aishell-huaweicloud/src/registry.ts` resolves it as
+  // `lib/data/permission-registry.json`, so its source is the file this writes.
+  // A second copy elsewhere would be a table that drifts from the one the gate
+  // consults — and `--check` would then report the wrong file as correct.
+  //
+  // `AISHELL_PERMISSION_REGISTRY_OUT` exists for the test that builds into a
+  // temporary path; production never sets it.
+  const output = process.env["AISHELL_PERMISSION_REGISTRY_OUT"] === undefined
+    ? new URL("../packages/aishell-huaweicloud/src/data/permission-registry.json", import.meta.url)
+    : new URL(`file://${process.env["AISHELL_PERMISSION_REGISTRY_OUT"]}`);
 
   const { artifact, report } = build(dir);
   const rendered = `${JSON.stringify(artifact, null, 0)}\n`;

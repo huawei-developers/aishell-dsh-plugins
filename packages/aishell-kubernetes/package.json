@@ -1,0 +1,61 @@
+{
+  "name": "@huaweidevtools/aishell-dsh-kubernetes",
+  "description": "Kubernetes as an operations target — pods as resources, and a cluster that port-forwards inside an upstream stream",
+  "version": "0.0.39",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huawei-developers/aishell-dsh-plugins.git",
+    "directory": "packages/aishell-kubernetes"
+  },
+  "type": "module",
+  "scripts": {
+    "build:bundle": "tsdown",
+    "prepublishOnly": "node ../../scripts/check-packages.mjs --prepublish --only aishell-kubernetes"
+  },
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "cordis.patch.yml"
+  ],
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@kubernetes/client-node": "1.0.0",
+    "node-fetch": "2.7.0",
+    "ws": "8.23.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
+    "@types/ws": "^8.5.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
+    "@types/node-fetch": "2.6.13",
+    "@types/ws": "^8.5.0",
+    "tsdown": "^0.10.0",
+    "typescript": "^5.7.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

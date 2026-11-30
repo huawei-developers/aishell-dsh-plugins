@@ -1,0 +1,11 @@
+# aishell-redis bundle patch: mounts the Redis protocol connector.
+#
+# The row carries no `config`: Registers one connector into `ctx.connectors`. It
+# declares `protocol: 'redis'` and no `kind`: it speaks to a stream a transport
+# produced, and offers commands on the channel.
+#
+# Mount `aishell-connectors` alongside it — that package is the framework this
+# one registers into.
+- insert:
+    - id: aishell-redis
+      name: '@huaweidevtools/aishell-dsh-redis'

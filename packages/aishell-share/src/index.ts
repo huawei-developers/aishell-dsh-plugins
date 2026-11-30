@@ -8,7 +8,7 @@
  *
  * Both cross a process boundary, so neither can live in the Page: reading a
  * session needs the session store, and creating one needs the persistence
- * writer. The claim itself happens in the Page (§7), where the transport
+ * writer. The claim itself happens in the Page, where the transport
  * provides `aishellDeepLinks`.
  *
  * @module @huaweidevtools/aishell-dsh-share
@@ -107,7 +107,9 @@ type ShareRequest =
      *
      * The package then carries the conversation **through the Turn that message
      * belongs to** — not up to the message, because the action row lives at a
-     * Turn's tail and a cut mid-turn drops the pairings the log needs (§5.7).
+     * Turn's tail and a cut mid-turn drops the pairings the log needs: a turn's
+     * messages are interleaved with its steps, so a cut anywhere else leaves a
+     * `step/start` with no end.
      * Absent, the whole conversation is shared.
      */
     readonly messageId?: string

@@ -166,7 +166,7 @@ plugin ships at runtime.
 To see what a package supports:
 
 ```sh
-node -p "require('./packages/aishell-deploy/package.json').peerDependencies['@deepseek-ai/dsh-tools']"
+node -p "require('./packages/aishell-connectors/package.json').peerDependencies['@deepseek-ai/dsh-tools']"
 ```
 
 To add a release to the supported set, run the vetting script over the whole

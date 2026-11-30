@@ -21,7 +21,7 @@
  * A MutationObserver watches the head, so a re-inserted icon or manifest
  * link (HMR, later injections) is re-shadowed as it appears.
  *
- * Shadowing is a default, not a force (plan §2.2): install() and the
+ * Shadowing is a default, not a force: install() and the
  * disposer it returns are symmetric, so disabling the plugin restores
  * the official links exactly.
  *

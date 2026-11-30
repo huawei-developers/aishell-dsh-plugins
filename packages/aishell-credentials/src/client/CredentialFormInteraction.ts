@@ -23,6 +23,7 @@
 // (`@deepseek-ai/dsh-session` is not in the browser's frozen module table, so a
 // value import would fail to resolve in the bundle).
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { BrowserCredentialFormAnswer } from '../credential-request.ts'
 
 /** Monotonic source of `key`s, module-scoped like the approval panel's. */
 let nextKey = 0
@@ -50,6 +51,31 @@ export interface CredentialFormInteraction {
    * string; branded by a cast (see the import note).
    */
   readonly sessionId: SessionId
+  /**
+   * What the person is being asked for, when the Host asked for specific fields.
+   *
+   * Absent means the AK/SK card: the Host did not describe fields, so the
+   * component draws the pair it has always drawn. Present means a connector
+   * declared a form, and `SchemaFields` renders exactly those fields.
+   *
+   * The schema is a declaration, not a credential, so carrying it here crosses
+   * nothing secret.
+   */
+  readonly request?: {
+    readonly title: string
+    readonly schema: unknown
+    /** Which fields each picker choice hides. A declaration, like `schema`. */
+    readonly hidesWhen?: Readonly<Record<string, readonly string[]>>
+    /**
+     * Why the previous answer was refused, when this card is a second ask.
+     *
+     * Absent on a first ask. Drawn under the fields, because that is the only
+     * place a sentence about what went wrong in them is of any use.
+     */
+    readonly error?: string
+    /** Answers the Host's waterfall. Called once, by whichever control is used. */
+    readonly answer: (answer: BrowserCredentialFormAnswer) => void
+  }
 }
 
 /**
@@ -57,12 +83,16 @@ export interface CredentialFormInteraction {
  *
  * @param sessionId - the conversation the form belongs to.
  */
-export function credentialFormInteraction(sessionId: string): CredentialFormInteraction {
+export function credentialFormInteraction(
+  sessionId: string,
+  request?: CredentialFormInteraction['request'],
+): CredentialFormInteraction {
   nextKey += 1
   return {
     kind: 'aishell-credential-form',
     key: `aishell-credential-form:${String(nextKey)}`,
     sessionId: sessionId as SessionId,
+    ...(request === undefined ? {} : { request }),
   }
 }
 

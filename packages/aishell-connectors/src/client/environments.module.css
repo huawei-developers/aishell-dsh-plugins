@@ -1,0 +1,1298 @@
+/**
+ * The environments configuration page.
+ *
+ * ## The shape a settings page takes
+ *
+ * A **stack of full-width rows separated by a hairline**, each row a title line
+ * and a supporting line, inside a column narrower than the window — the pattern
+ * the shell's own settings rows establish (`ui-primitives/ConfigField`).
+ *
+ * The page lists peers, not metrics. A bordered card per entry gives the eye an
+ * edge to resolve before it reaches the name; a column of hairlines lets it run
+ * down the names and stop only where one differs.
+ *
+ * ## The page insets its own top
+ *
+ * `main` pages sit under the shell's title strip, and `AppFrame` publishes
+ * `--dsh-frame-top-clearance` for it. A page that starts at `0` puts its heading
+ * underneath the traffic lights on macOS.
+ *
+ * ## Tokens
+ *
+ * Every name below is one the shipped `design-platform.css` or `base.css`
+ * defines. A `var()` that resolves to nothing draws nothing, so a name outside
+ * those two files loses its declaration without an error.
+ */
+
+/* ── The column ─────────────────────────────────────────────────────────── */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* Clears the title strip; see the module note. */
+  padding:
+    max(16px, var(--dsh-frame-top-clearance, 0px))
+    max(24px, env(safe-area-inset-right, 0px))
+    32px
+    max(24px, env(safe-area-inset-left, 0px));
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12, 12px/18px var(--dsw-font-family));
+}
+
+/* The reading column: a settings page is scanned top to bottom, so it keeps one
+   measure rather than stretching to the window's width. 44rem holds a target
+   name, its kind and a three-word status on one line without wrapping. */
+.column {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ── The heading ────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font: var(--dsw-font-base-16, 16px/24px var(--dsw-font-family));
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.lead {
+  margin: 0;
+  max-width: 38rem;
+  color: var(--dsw-alias-label-secondary);
+  text-wrap: pretty;
+}
+
+/* ── A section: title, then the rows ────────────────────────────────────── */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font: var(--dsw-font-xxs-12, 12px/18px var(--dsw-font-family));
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  letter-spacing: 0.02em;
+}
+
+/* **One surface for the whole list**, the same arrangement the right panel uses:
+   a single border, a hairline between rows. A border per row would box every
+   item and turn a short list into a table. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: clip;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.row + .row { border-top: 0.5px solid var(--dsw-alias-border-l1) }
+
+/* The identity line: the name, then the facts that classify it. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* A name is an identifier, so it takes the mono face — the same rule the summary
+   panel applies to its rows, and the reason `hw-prod` reads as a key rather than
+   as a word in a sentence. */
+.name {
+  font-family: var(--ds-font-family-code);
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  text-wrap: pretty;
+}
+
+/* The supporting line: the credential's state and the two counts. */
+.facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* A count is a number and a noun, run together with a middot as the separator —
+   quieter than a capsule, because it is context rather than state. */
+.dot {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.5;
+}
+
+/* ── The connectors list ────────────────────────────────────────────────── */
+
+/*
+ * **Two columns of two-line entries.**
+ *
+ * Each connector is a name and, under it, the facts that identify it. One line
+ * per connector made every row a different length — `Huawei Cloud kind
+ * huaweicloud` against `tcp protocol tcp` — so the eye had nothing to run down.
+ * A fixed two-line shape gives every entry the same height, and the grid's
+ * `auto-fill` keeps that height when the window is wide enough for two columns.
+ *
+ * `minmax(15rem, 1fr)` rather than a fixed column count: a connector's name is
+ * one or two words, so 15rem is enough, and `auto-fill` fits as many as the width
+ * allows. On the page's 44rem reading column that is two, which is the most a
+ * person can compare without moving their head.
+ */
+.connectors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 14px 20px;
+  padding: 14px 16px;
+}
+
+/*
+ * **The mark and the name share a line; the role sits under them.**
+ *
+ * A tile is one connector, so its leading drawing and its name are one object —
+ * a column would push the name off the mark's baseline for no reason. The role
+ * goes on its own line because it is a different kind of fact: what the thing
+ * lets you do, rather than what it is called.
+ */
+.connector {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+/* The drawing occupies the first column; the name and the role stack in the
+   second, so both lines start on the same edge. */
+.connector > .connectorMark { grid-row: 1 }
+.connector > .connectorName,
+.connector > .connectorMeta { grid-column: 2 }
+
+/* The name the connector gives itself, in the active language. */
+.connectorName {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The facts that identify it: the package, then the role it was declared with. */
+.connectorMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.connectorRole {
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+/* The connector's drawing in this list: the same 16px mark the environment rows
+   draw, so a connector looks the same wherever it is named. */
+.connectorMark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.connectorMark svg { width: 16px; height: 16px; display: block }
+
+/* ── Empty and loading ──────────────────────────────────────────────────── */
+
+/*
+ * An empty state states what would fill it, and offers nothing to press: this
+ * page has no way to create an environment (the form lives in a conversation,
+ * which a global panel does not have). A button that could only explain itself
+ * is worse than a sentence that already did.
+ */
+.empty {
+  padding: 20px 14px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent);
+}
+
+/* A skeleton at the real rows' size, so the page does not jump when the data
+   lands (`content-first-noise-reduction`). */
+.skeletonLine {
+  height: 12px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-skeleton);
+}
+
+.skeletonLine[data-short='true'] { width: 40%; height: 10px; margin-top: 6px }
+
+/* ── The refresh control ────────────────────────────────────────────────── */
+
+/* Sized and washed like the shell's own refresh buttons, so the two pages'
+   controls do not differ by a few pixels. */
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .refresh:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.refresh:active { background: var(--dsw-alias-interactive-bg-active) }
+
+.refresh:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.refresh svg { width: 14px; height: 14px; display: block }
+
+.refresh[data-busy='true'] svg { animation: spin 0.9s linear infinite }
+
+@keyframes spin { to { transform: rotate(360deg) } }
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh[data-busy='true'] svg { animation: none }
+}
+/* ── The add form ───────────────────────────────────────────────────────── */
+
+/*
+ * The form follows `ui-primitives/ConfigField`: a label above the control, the
+ * control full width, and one sentence of explanation under it. The explanation
+ * sits under the control rather than beside the label because it answers "why
+ * does this matter", which a person asks *after* reading the label.
+ */
+.form {
+  display: flex;
+  flex-direction: column;
+  /* 18px between fields. `Modal` already puts 24px between its header and body,
+     so 14px here made the header-to-first-field gap and the field gaps nearly
+     equal — the form read as one flat list instead of three groups. */
+  gap: 18px;
+  /*
+   * **No `min-width`.** `Modal` clamps its dialog to `min(380px, 100%)` and pads
+   * the body by 24px per side, so a form wider than 332px does not widen the
+   * dialog — it overflows the padding box, and the fields end up flush against
+   * the card's edge with the gutter gone. A width floor here can only fight the
+   * primitive; the form takes the column it is given.
+   */
+  width: 100%;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  /* The label, the control and the hint are one group; the gap above says where
+     the next group starts. Tighter here, wider there, is what makes the form read
+     as three rows rather than six. */
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.input,
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12, 12px/18px var(--dsw-font-family));
+}
+
+.input { height: 34px }
+
+/*
+ * **A field holding a document rather than a word.**
+ *
+ * The same border, radius and fill as `.input`, and a height of its own: a
+ * kubeconfig is read as a block and scanned by its shape, so it needs the room.
+ * The mono face is what makes indentation legible, which is the only way a
+ * person can tell a paste landed intact — a single-line `<input>` drops the line
+ * breaks as it takes one, and the YAML then fails to parse.
+ *
+ * `resize: vertical` lets a person make more of it; the card's width stays the
+ * form's.
+ */
+.multiline {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 132px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  resize: vertical;
+}
+
+/*
+ * **The chooser: one box, exactly an input's geometry.**
+ *
+ * The same height, border and radius as `.input` above, so the row of controls
+ * keeps its rhythm — a chooser that were shorter would be the one control on
+ * the card that does not line up with the ones under it.
+ *
+ * The track is the recessed fill `bg-layer-3`, the one every input uses. Which
+ * half is chosen is said by a shape rather than by a second fill — see `.half`
+ * below for why a shade could not carry it.
+ */
+.split {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 34px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+/*
+ * One half, and the two share one box.
+ *
+ * **Equal halves, no gap.** The first draws the seam as its trailing border —
+ * the same hairline the track draws — so the middle reads as one line rather
+ * than as two. `[data-head]` is positional for that reason: a border on both
+ * halves would double the hairline against the track's own edge.
+ *
+ * ## Why the chosen half is not just another fill
+ *
+ * The dialog is `bg-layer-2`, and its inputs are `bg-layer-1` — a difference of
+ * one step that is nearly invisible at this size, so a chooser that only swapped
+ * those two read as two identical halves with one word bolder. **Weight alone is
+ * not an indicator**: it is a colour-and-weight difference a person scanning the
+ * row cannot verify, and forced-colors mode drops both.
+ *
+ * So the chosen half carries a shape: a 2px underline in the accent, drawn as a
+ * pseudo-element that occupies no layout. **A border rather than a shadow or a
+ * fill**, because forced-colors mode removes both of those and would leave no
+ * indicator at all; the underline is the one mark that survives, and it is what
+ * the system's own `Highlight` colour then paints.
+ */
+.half {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12, 12px/18px var(--dsw-font-family));
+  font-weight: 400;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.half[data-head] { border-right: 0.5px solid var(--dsw-alias-border-l4) }
+
+.half[data-active] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  cursor: default;
+}
+
+.half[data-active]::after {
+  content: '';
+  position: absolute;
+  inset: auto 6px 0;
+  border-block-end: 2px solid var(--dsw-alias-state-business-primary);
+}
+
+@media (hover: hover) {
+  .half:not([data-active]):hover { color: var(--dsw-alias-label-primary) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .half { transition: none }
+}
+
+/* Forced colors drop authored backgrounds and shadows, so the underline is what
+   survives — and the system's own Highlight colour is the honest one there. */
+@media (forced-colors: active) {
+  .half[data-active]::after { border-block-end-color: Highlight }
+}
+
+
+/*
+ * **The connector picker's trigger looks like the field it replaced.**
+ *
+ * A `<select>` drew its own box; a button has none, so it states the same
+ * geometry the inputs around it use — 34px tall, the same padding, border and
+ * radius — and adds only what a menu trigger needs: a chevron at the trailing
+ * edge and room for the mark at the leading one.
+ */
+.kindTrigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* **Content height, not a constant.** The trigger carries two lines — the
+     connector's name and the kind it stores — so a fixed 34px would clip the
+     second one. `min-height` keeps it as tall as the inputs beside it while the
+     content decides the rest. */
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: outline-color 120ms ease, border-color 120ms ease;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+
+.kindTrigger:focus-visible {
+  outline-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+@media (hover: hover) {
+  .kindTrigger:hover { border-color: var(--dsw-alias-border-l3) }
+}
+
+/* The chosen value takes the slack; the chevron is pinned to the far end. */
+.kindTriggerLabel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.kindTriggerChevron {
+  flex: none;
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.kindTriggerChevron svg { width: 14px; height: 14px; display: block }
+
+/*
+ * The mark inside a row or a trigger. Sixteen pixels and `currentColor`, the
+ * same as the panel's, so a connector is drawn at one size wherever it appears.
+ */
+.kindOptionIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.kindOptionIcon svg { width: 16px; height: 16px; display: block }
+
+/*
+ * A menu row's two names, stacked: **what it is called above, what it will be
+ * stored as below.** The kind is a package identifier and stays in the mono face;
+ * the label is the connector's own name in the reader's language. Showing one
+ * without the other makes either the choice or the record surprising — a person
+ * who picks 华为云 and later sees `huaweicloud` in the registry has been given two
+ * names for one thing without being told.
+ */
+.kindOptionLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.kindOptionName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The stored value: quieter, and in the face identifiers use. */
+.kindOptionKind {
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 64px;
+  /* A textarea at `line-height: 18px` with 6px padding fits three lines plus the
+     borders; `rows={3}` is the fallback for engines that ignore the height. */
+  line-height: 20px;
+  padding: 8px 10px;
+}
+
+/*
+ * **The focus ring is an outline, not a border change.** A border that grows on
+ * focus moves the control's box by a pixel and nudges everything under it; an
+ * outline draws outside the box and moves nothing. The transition is on the
+ * outline's colour only, so the ring fades in rather than appearing.
+ */
+.input,
+.textarea {
+  transition: outline-color 120ms ease, border-color 120ms ease;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  outline-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input, .textarea { transition: none }
+}
+
+/* The placeholder is a hint, not content: dimmer than a typed value so the two
+   cannot be mistaken for each other once something is entered. */
+.input::placeholder,
+.textarea::placeholder { color: var(--dsw-alias-label-tertiary) }
+
+/*
+ * The name is an identifier, so it takes the same face the rows use — what a
+ * person types here is what they will read as a name everywhere else.
+ *
+ * A named class rather than `.field:first-child .input`: the latter depends on
+ * the field's position, so inserting a field above it would silently move the
+ * mono face onto the wrong control.
+ */
+.input[data-identifier='true'] { font-family: var(--ds-font-family-code) }
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.formNotice {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  text-wrap: pretty;
+}
+
+/* ── The header's two controls ──────────────────────────────────────────── */
+
+/* Add and refresh sit together as a pair of icon buttons: they are the page's
+   two actions, and separating them by a word would make one look subordinate. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+/*
+ * The form's dialog is wider than `Modal`'s 380px default.
+ *
+ * 380px leaves 332px of content column, which fits fields comfortably and a form
+ * with a hint under each not at all: the hints wrap and the name field's mono text
+ * is clipped. 440px is the width the product's own `RiskConfirmation` uses, so the
+ * panel's dialogs are the same size rather than one looking cramped beside the
+ * other.
+ *
+ * The cap stays `100%` so a narrow window shrinks the card instead of overflowing
+ * it — the same clamp the primitive applies.
+ */
+.dialog {
+  width: min(440px, 100%);
+  max-height: 100%;
+}
+
+/* ── The row's state, and the gear that opens its settings ──────────────── */
+
+/* The state's dot: 6px, and its colour is the tone. */
+.credentialDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-tertiary);
+}
+
+/*
+ * **The credential's state is a statement.** No border, no hover, no pointer: it
+ * is a fact about the environment, and a fact drawn as a control invites a click
+ * that does nothing. The gear beside it is the one control on the line.
+ */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.state[data-tone='ok'] .credentialDot { background: var(--dsw-alias-state-success-primary) }
+.state[data-tone='warn'] .credentialDot { background: var(--dsw-alias-state-warn-primary) }
+.state[data-tone='bad'] .credentialDot { background: var(--dsw-alias-state-error-primary) }
+
+/* A state worth acting on gets the state's ink on the words too, so the row
+   reads as "something to do here" without a filled background shouting. */
+.state[data-tone='warn'] { color: var(--dsw-alias-state-warn-label) }
+.state[data-tone='bad'] { color: var(--dsw-alias-state-error-primary) }
+
+/*
+ * The gear: the row's only control.
+ *
+ * **Quiet until hovered and lit while its block is open**, which is the same
+ * disclosure rule the product's menus follow — an affordance that stays loud
+ * after it was pressed competes with the block it opened.
+ */
+.gearButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.gearButton svg { width: 14px; height: 14px }
+
+@media (hover: hover) {
+  .gearButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.gearButton[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.gearButton:active { background: var(--dsw-alias-interactive-bg-active) }
+
+.gearButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+/* ── The disclosed sections ─────────────────────────────────────────────── */
+
+/*
+ * **A section, not a card and not a rule.**
+ *
+ * The two settings a row holds are different subjects — a credential and this
+ * kind's configuration — and drawing a line between them says "same list,
+ * different part". What says "different subject" is the shape every modern
+ * settings panel uses: each section collapses, its header carries its own name
+ * and its own action, and the fields appear only when asked for.
+ *
+ * So there is no separator here at all. The hierarchy is carried by three
+ * things that cost no pixels: the header's weight against the field names', the
+ * indent of the fields under it, and the space a closed section takes up.
+ */
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 2px 0 0;
+  /*
+   * **An inset ground, not a card.** The row already sits on the list's card;
+   * a raised panel inside it would be a card on a card. A tint far quieter than
+   * the surface says "this belongs to the row above" without a border.
+   */
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 55%, transparent);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+/*
+ * The header: the disclosure, the section's name, and — only while the section
+ * is open — the action that saves what is under it.
+ *
+ * **A fixed height, not `min-height`.** The action appears and disappears with
+ * the section, and a header that grew when it did would move the name under the
+ * pointer that just clicked it.
+ */
+.blockHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+}
+
+/* The toggle: the whole left half of the header, so the hit area is the row
+   rather than the two pixels of a glyph. */
+.blockToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The triangle: filled, small, and rotated a quarter turn when open — the same
+   mark the sidebar's rows use, so one product has one disclosure. */
+.blockTriangle {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 120ms ease, color 120ms ease;
+}
+
+.blockTriangle svg { width: 8px; height: 8px }
+.blockTriangle[data-open='true'] { transform: rotate(90deg) }
+
+@media (hover: hover) {
+  .blockToggle:hover .blockTriangle { color: var(--dsw-alias-label-primary) }
+}
+
+.blockToggle:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+/*
+ * The fields: indented under the header, and opened by the section rather than
+ * by a rule. The indent is what carries "these belong to that name" — a
+ * separator line would carry the same fact for a whole row of pixels.
+ */
+.blockBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 10px 14px;
+  min-width: 0;
+}
+
+.inlineField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.fieldName {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* The control: mono, because a key and a URI are both values a person compares
+   character by character rather than reads as words. */
+.fieldInput {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+}
+
+/*
+ * The action row: under the fields, aligned to the section's trailing edge.
+ *
+ * **Trailing, because that is where a form's primary action sits** — the same
+ * corner the dialogs in this product put it in. The refusal, when there is one,
+ * takes the leading space on the same line, so a red sentence and the button
+ * that produced it are read together.
+ */
+.blockActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.blockError {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 11px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.blockActions > :last-child { margin-left: auto }
+
+@media (prefers-reduced-motion: reduce) {
+  .gearButton, .blockTriangle { transition: none }
+}
+
+/* ── The description, and the control that rewrites it ──────────────────── */
+
+/*
+ * **The sentence keeps its place; the pencil sits at its end.**
+ *
+ * The model reads the description to know which environment a person meant, so it
+ * is a field somebody will want to correct — and a field with no visible control
+ * is one they conclude is fixed. The pencil stays tertiary and appears on the
+ * row's hover, because editing prose is not what a person came to this page for;
+ * it is reachable by keyboard at all times, which is where a hidden control has to
+ * be.
+ */
+.descriptionRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.descriptionRow .description { flex: 1 1 auto; min-width: 0 }
+
+.descriptionEditButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.descriptionEditButton svg { width: 12px; height: 12px; display: block }
+
+.row:hover .descriptionEditButton,
+.descriptionEditButton:focus-visible { opacity: 1 }
+
+@media (hover: none) {
+  .descriptionEditButton { opacity: 1 }
+}
+
+@media (hover: hover) {
+  .descriptionEditButton:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.descriptionEditButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+/*
+ * The editor: a column, so the field takes the full width of the row's text and
+ * the action line sits under it.
+ *
+ * **The field is not narrowed to make room for the buttons.** A description is a
+ * sentence, and an input sized by the buttons beside it is an input a person
+ * writes into one word at a time. Stacking is also what puts the primary action
+ * in the trailing corner, which is where every other form in this product ends.
+ */
+.descriptionEdit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/*
+ * **A textarea that matches the shell's own multi-line editor.**
+ *
+ * The geometry is the primitives' `InlineEditor`, not invented here: the same
+ * border token, the same `--dsw-radius-sm`, the same 3px/8px inset and the same
+ * 13px/xs font. A textarea styled from scratch beside fields the design system
+ * draws reads as a different product's control.
+ *
+ * **`box-sizing: border-box` is not optional.** Nothing in the shell resets
+ * `box-sizing` globally — each component declares it — so a `width: 100%` field
+ * with inline padding is a field that overflows its column by exactly the
+ * padding and the border. That is what put the editor's border through the row's
+ * edge.
+ *
+ * **The height is content-driven with a floor and a ceiling.** `field-sizing`
+ * does the growing where the engine has it, `rows` in the markup is the floor,
+ * and the ceiling keeps a paragraph from pushing the rest of the page down:
+ * past it the field scrolls, which is what a form field does rather than a
+ * document.
+ */
+.descriptionInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  max-height: 120px;
+  margin: 0;
+  padding: 3px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  outline: none;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13, 13px/20px system-ui);
+  font-family: var(--dsw-font-family-text, inherit);
+  line-height: 20px;
+  overflow-y: auto;
+  resize: vertical;
+  field-sizing: content;
+  text-wrap: pretty;
+}
+
+.descriptionInput::placeholder { color: var(--dsw-alias-label-dimmed) }
+
+/* The border changes colour rather than gaining a ring: the same focus treatment
+   every input in the design system uses. */
+.descriptionInput:focus-visible { border-color: var(--dsw-alias-state-business-primary) }
+
+.descriptionInput:disabled { opacity: 0.6 }
+
+/* The action line: its own row, pushed to the trailing edge. */
+.descriptionActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* ── Visited resources ──────────────────────────────────────────────────── */
+
+/*
+ * **A table of names, not a card per resource.**
+ *
+ * The section answers "which names can a connection use", and the answer is a
+ * list of identifiers — a row of prose per entry would make a five-resource
+ * environment taller than the section above it. Columns are sized by content and
+ * the name takes the slack, so a long pod name ellipsises rather than pushing the
+ * state off the row.
+ */
+.visited {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visitedRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: var(--dsw-radius-xs);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (hover: hover) {
+  .visitedRow:hover { background: var(--dsw-alias-interactive-bg-hover) }
+}
+
+/* The classification, in the mono face because a kind is an identifier. */
+.visitedKind {
+  flex: none;
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.visitedId {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-label-primary);
+}
+
+.visitedMeta {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+/* The credential state: a word, toned. Shape is elsewhere in this page; here the
+   column of words is already the shape. */
+.visitedState {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.visitedState[data-tone='warn'] { color: var(--dsw-alias-state-warn-label) }
+
+/*
+ * **When the state is the control, it has to look pressable.**
+ *
+ * A word that opens a card and a word that states a fact must not look the same,
+ * or the row teaches nothing: a person reads the first as text and finds the
+ * card by accident. The underline is the affordance and it appears on hover —
+ * permanently underlined rows would put a link colour and rule on every line of
+ * a list that is mostly facts.
+ *
+ * It is a `button` in the markup, so the focus ring, the pointer and the
+ * keyboard behaviour come from the platform rather than from a class.
+ */
+.visitedState[data-action] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 120ms ease, color 120ms ease;
+}
+
+@media (hover: hover) {
+  .visitedState[data-action]:hover {
+    text-decoration-color: currentColor;
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+
+.visitedState[data-action]:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visitedState[data-action] { transition: none }
+}
+
+.visitedForget {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.visitedForget svg { width: 12px; height: 12px; display: block }
+
+/*
+ * **Forgetting is destructive enough to hide, not hide enough to forget.** The
+ * control appears when the row is considered, so a list of names is not a list of
+ * crossed-out bins — and it is always visible to a keyboard and on a touch
+ * screen, which is where a hover-only control would be unreachable.
+ */
+.visitedRow:hover .visitedForget,
+.visitedForget:focus-visible { opacity: 1 }
+
+@media (hover: none) {
+  .visitedForget { opacity: 1 }
+}
+
+@media (hover: hover) {
+  .visitedForget:hover {
+    color: var(--dsw-alias-state-error-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.visitedForget:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.blockLead,
+.blockEmpty {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.blockLead { padding: 2px 0 4px }
+
+/* ── The forget dialog ──────────────────────────────────────────────────── */
+
+.dialogBody {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* The affected paths, as a short list under the sentence that counts them. */
+.forgetList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0 0 0 2px;
+  list-style: none;
+}
+
+.forgetHop {
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The obtain action: a word, because it is an act a person has to understand
+ * before pressing. A glyph here would be one more symbol to learn, and this is
+ * the only control in the section that changes stored state.
+ */
+.visitedObtain {
+  flex: none;
+  padding: 1px 7px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .visitedObtain:hover {
+    color: var(--dsw-alias-label-primary);
+    border-color: var(--dsw-alias-border-l3);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.visitedObtain:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.visitedObtain:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

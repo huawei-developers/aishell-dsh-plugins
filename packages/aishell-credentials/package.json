@@ -23,19 +23,24 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/types/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    }
   },
   "dsh": {
     "client": {
       "inject": [
-        "@deepseek-ai/dsh-client-store",
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
-        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-workspace"
       ],
-      "platform": "web"
+      "platform": "web",
+      "external": [
+        "@deepseek-ai/dsh-api-gateway/client"
+      ]
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -50,14 +55,13 @@
     "@deepseek-ai/dsh-client-store": "0.2.2-rc.5",
     "@huaweidevtools/aishell-dsh-credentials-store": "workspace:*",
     "immer": "^10.1.3",
-    "zustand": "~4.5.7"
+    "zustand": "~4.5.7",
+    "zod": "4.6.6"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
     "@deepseek-ai/dsh-client-connection": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-error": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-settings": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
@@ -79,11 +83,14 @@
     "@types/react": "~18.3.1",
     "react": "^18.2.0",
     "tsdown": "^0.10.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-api-gateway": "0.2.2-rc.5"
   },
   "files": [
     "lib/index.js",
     "lib/client.js",
+    "lib/typert.host.js",
     "lib/types/**/*.d.ts",
     "cordis.patch.yml"
   ]

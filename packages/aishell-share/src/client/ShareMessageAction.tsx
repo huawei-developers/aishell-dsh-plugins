@@ -11,9 +11,9 @@
  * — a Turn's tail, which the chat package documents as "independent of
  * Assistant placement". So this row appears once per completed Turn, and the
  * message id it receives is the Turn's closing message. The share therefore
- * stops at **that Turn's end**, which is also the only cut a log can survive
- * (§5.7): a turn's messages are interleaved with its steps, and a cut anywhere
- * else leaves a `step/start` with no end and a dangling `callId`.
+ * stops at **that Turn's end**, which is also the only cut a log can survive: a
+ * turn's messages are interleaved with its steps, and a cut anywhere else leaves
+ * a `step/start` with no end and a dangling `callId`.
  *
  * A reader who clicks the third message's row and a reader who clicks the
  * first's get the same package, because both rows are the same Turn's tail.

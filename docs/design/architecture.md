@@ -163,8 +163,8 @@ requirements.
 The bundle has three powers over its members and over the host's defaults:
 
 - **Include** a member's contribution.
-- **Configure** a host default, for a decision the deployment makes differently.
-- **Disable** a host capability the deployment replaces or does not offer.
+- **Configure** a host default, for a decision AI Shell makes differently.
+- **Disable** a host capability AI Shell replaces or does not offer.
 
 Composition is declarative and regenerated, never hand-edited. The generated
 forms are derived from one manifest, so the installed bundle cannot drift from
@@ -177,7 +177,7 @@ override author did not consider, and the resulting state is one nobody wrote.
 
 ### The two overrides, and why they are design decisions
 
-**Model default.** A deployment has one chat route, its own gateway. The host's
+**Model default.** AI Shell has one chat route, its own gateway. The host's
 default routes elsewhere. The default therefore has to name the gateway, and it
 names a stable alias rather than a catalogued model id.
 
@@ -187,7 +187,7 @@ to one catalogue entry. The day that entry is withdrawn, every session fails on
 its first message until a new bundle ships. An alias the gateway guarantees
 decouples the two, and lets the gateway repoint it without the bundle knowing.
 
-**Telemetry destination.** Session feedback goes to the deployment's own
+**Telemetry destination.** Session feedback goes to AI Shell's own
 collector. The consequence is stated in the design rather than hidden: what
 leaves the machine is not "a feedback record" but the complete unhanded session
 prefix — message text, tool arguments and results, the system prompt, the
@@ -458,25 +458,42 @@ networks, which is how a reader asks the question.
 
 ### The read-only switch
 
-The mode is out-of-band state: a person sets it, no tool reads it, and no tool
-argument changes it. It is not a setting the agent can reason about, and it is
-not persisted — a restart returns every Session to the posture the deployment
-declares, so a conversation that needs write access must be granted it again.
+The mode is out-of-band state: a person sets it, no tool argument changes it. It
+is not persisted per pair — a restart returns every Session to the posture AI
+Shell declares, so a conversation that needs write access must be granted it
+again.
 
 **It belongs to one Session.** Two conversations open in one window are two
 decisions, and a grant in one must not widen what an agent is doing in the
-other. Every Session is pinned at the moment it starts to the posture in force
-then; that posture decides what the next Session begins in and leaves one
-already running as it is. A Session's own mode lives in the process, so a
-restart returns every conversation — restored ones included — to the posture
-the deployment declares.
+other. Every Session begins at the posture in force when it starts; a Session
+already running keeps its own answer. A Session's authority lives in the
+process, so a restart returns every conversation — restored ones included — to
+the posture AI Shell declares.
 
-**The posture has two sources.** `startupPosture` in the profile patch is what
-the deployment declares, `read_only` unless stated otherwise; it is
-version-controlled and every start reads it. `api/aishell/permission/default` is
-a running override on top of it, for a process whose work needs the posture
-raised. The override ends with the process, so the next start returns to the
-declared value.
+**The posture has one source here, and it is `startupPosture` on
+`aishell-connectors`.** It is `read_only` unless stated otherwise, lives in the
+profile patch, is version-controlled, and every start reads it. That is the
+whole of it: there is no second, in-process override, because a second reader of
+"may this process write" is a second answer to one question — and the one that
+is easier to forget is the one that wins in an incident.
+
+**The granularity is the target, not the process.** §4 of
+`operations-targets.md` is the authority model: `(session, target)`, with a
+posture as the default and per-target grants and revocations on top. The posture
+here is that document's `posture`; this section says only who declares it.
+
+**A refused write has no dialog.** The person is the only party that can widen
+a pair, and the widening happens where they can see its result: the environment
+panel's switch. A card the model could raise would hand a conversation a way to
+grant itself the authority it asked for, which is not a check.
+
+**Changes to AI Shell itself are a separate question.** Registering an
+environment, removing one and writing a route touch no cloud object, so
+`writable` — a permission over operating a system — does not govern them. They
+are confirmed by the person, once per call, through the host's own question
+surface (`ctx.userQuestions`, the same card `ask_user_question` and the
+credential form use), and the answer grants nothing beyond that call.
+`operations-targets.md` §4 states which acts fall on which side of that line.
 
 Enforcement is at **two independent points**, because the capability layer
 reaches the cloud by two paths that share no entry:

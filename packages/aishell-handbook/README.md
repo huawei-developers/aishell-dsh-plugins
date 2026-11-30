@@ -64,11 +64,10 @@ Chinese user where a button is needs the label that user will actually see.
 
 ## What is deliberately not here
 
-- **The read-only instructions.** `aishell-deploy` already carries what the
-  model must *do* under a restriction, as a runtime context that appears and
-  disappears with the mode. Repeating it here would create a second, vaguer copy
-  — and a model that reads a vague rule pre-emptively declines work that would
-  have been allowed.
+- **The read-only instructions.** The connector framework enforces the mode and
+  reports it in a refusal that names the remedy. Repeating the rule here would
+  create a second, vaguer copy — and a model that reads a vague rule
+  pre-emptively declines work that would have been allowed.
 - **Tool usage.** The packages that own the tools state it, together with the
   approvals each step needs.
 - **Anything a runtime context should carry.** Everything in this section is
@@ -106,5 +105,5 @@ dsh plugin --profile <name> add @huaweidevtools/aishell-dsh-base
 
 - No tools, no credentials, no network calls of its own.
 - No browser half — nothing to render.
-- No permission state. It describes the switch; `aishell-deploy` owns it and
-  enforces it.
+- No permission state. It describes the switch; `aishell-connectors` owns the
+  authority and enforces it.

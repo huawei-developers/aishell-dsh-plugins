@@ -24,7 +24,7 @@
  * units and the "···" tail are the harness's own words, not product
  * branding, and pass through untouched.
  *
- * Shadowing is a default, not a force (plan §2.2): install() and the
+ * Shadowing is a default, not a force: install() and the
  * disposer it returns are symmetric, so disabling the plugin restores
  * the official copy exactly.
  *

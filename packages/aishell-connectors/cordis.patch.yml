@@ -1,0 +1,14 @@
+# aishell-connectors bundle patch: inserts the operations-targets framework.
+# Install standalone: `dsh plugin --profile <name> add @huaweidevtools/aishell-dsh-connectors`
+#
+# The single row mounts a host-only plugin: it registers the targets tools, the
+# connectors service other packages reach through `ctx.connectors`, and the
+# fallback transport every deployment needs.
+#
+# It is a framework, not a provider: on its own it can reach nothing but an
+# address this host can dial. Target kinds and transports come from packages
+# mounted beside it, which register themselves through the same service. That is
+# why this row carries no `connector` list of its own.
+- insert:
+    - id: aishell-connectors
+      name: '@huaweidevtools/aishell-dsh-connectors'

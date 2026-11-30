@@ -1,0 +1,9 @@
+# aishell-mysql bundle patch: mounts the MySQL protocol connector.
+#
+# The row carries no `config`: Registers one connector into `ctx.connectors`. It declares `protocol: 'mysql'` and no `kind`: it speaks to a stream a transport produced, and offers queries on the channel.
+#
+# Mount `aishell-connectors` alongside it — that package is the framework this
+# one registers into.
+- insert:
+    - id: aishell-mysql
+      name: '@huaweidevtools/aishell-dsh-mysql'

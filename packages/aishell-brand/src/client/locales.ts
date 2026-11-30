@@ -55,8 +55,7 @@ export const zh = {
   //
   // MIGRATION rather than a greenfield design, because that is the situation
   // an enterprise is actually in, and it forces the answer to deal with what
-  // already exists — which is also what `list_existing_resources` and
-  // `terraform_import` are for.
+  // already exists.
   //
   // Two deliberate subtractions. No cost: that is the billing card's job, and
   // asking for it here would make two cards answer the same question. Audit is

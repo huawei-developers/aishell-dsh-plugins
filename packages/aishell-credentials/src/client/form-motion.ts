@@ -1,42 +1,30 @@
 /**
- * The animation the credential card needs, as a stylesheet.
+ * The one animation the credential card needs: **coming back to the front.**
  *
- * ## Why a style tag rather than inline styles
+ * ## Why a stylesheet rather than an inline style
  *
- * `@keyframes` does not exist inline — there is no `style` property for it —
- * and the running state's whole character is motion: a ring of dots that grows
- * from faint to solid as it sweeps, and a progress line that drains as the
- * login window closes. Both need a rule, so both live here. The card's static
- * styling stays inline where it is, next to the markup it belongs to; only what
- * CSS alone can express is in this file.
+ * `@keyframes` has no inline form — there is no `style` property for it — and the
+ * thing being expressed is a brief movement of a ring around the card. So it
+ * lives in a rule, injected once per plugin fiber.
  *
- * ## The dial
+ * ## Why the card needs a visible acknowledgement at all
  *
- * Twelve dots on one circle, each a little larger and more opaque than the one
- * before it, so the ring reads as a single arc with a head and a tail rather
- * than as twelve separate marks. The whole ring rotates; the label in the
- * middle and the countdown below it do not.
+ * A repeat click means "show me that card". If the card is already scrolled into
+ * view and its field already focused, `scrollIntoView({ block: 'nearest' })` and
+ * `focus()` both do nothing observable — nothing moves, the caret is already
+ * there — so the click reads as broken even though every step ran. A person who
+ * clicks twice is checking that the click registered, so something has to say
+ * so. The ring is that acknowledgement: one sweep, about a third of a second,
+ * then gone.
  *
- * The sizes and the ramp are derived in CSS from one number per dot (`--i`,
- * set inline by the component) rather than stamped out as twelve rules. That
- * keeps {@link DIAL_DOT_COUNT} the only thing to change to re-space the ring,
- * and it means the component holds no styling decision beyond the dot count.
+ * **Colour is not the only carrier.** The ring is a size change too, so it is
+ * visible to someone who cannot tell the accent colour from the card behind it.
  *
- * ## Why `prefers-reduced-motion` is handled here, not in React
+ * ## What it does not do
  *
- * The brand package reads the query through `matchMedia` in a hook and stops
- * its carousel from JavaScript. That is right for a carousel, where stopping
- * means not advancing a timer at all. Here the motion is decorative: the ring
- * and the line carry no information the text does not, so the media query can
- * simply turn them off in CSS with no state for the component to hold. That
- * also means it works on the first paint, before hydration.
- *
- * ## The dedupe key
- *
- * Stamped with the plugin id and a CSS-module-style key, matching
- * `./huawei-mark.ts` and the build-time modules. The loader's
- * `removeOwnedStyles` sweeps `style[data-plugin="<id>"]` on teardown, so a
- * reload that re-registers this cannot leave two copies fighting.
+ * It never remounts the form. The ring animates the card that is already on
+ * screen, so a half-typed credential survives the acknowledgement — which is the
+ * whole reason a repeat click focuses instead of reopening.
  *
  * @module @huaweidevtools/aishell-dsh-client-credentials/client/form-motion
  */
@@ -49,136 +37,90 @@ const PLUGIN_ID = '@huaweidevtools/aishell-dsh-client-credentials'
 /** Dedupe key, as `shared/tsdown.client.ts` spells it for generated modules. */
 const STYLE_KEY = 'form-motion.css'
 
-/** Class on the box the dot ring and the centre label share. */
-export const DIAL_CLASS = 'aishell-cred-dial'
-
-/** Class on the rotating ring itself. */
-export const DIAL_RING_CLASS = 'aishell-cred-dial-ring'
-
-/** Class on one dot. Carries `--i`, its position around the ring. */
-export const DIAL_DOT_CLASS = 'aishell-cred-dial-dot'
-
-/** Class on the label in the middle of the ring. */
-export const DIAL_LABEL_CLASS = 'aishell-cred-dial-label'
+/**
+ * The attribute a surface sets to request one acknowledgement sweep.
+ *
+ * An attribute and not a class: the flash is an *event*, not a state, so the
+ * element has to be able to carry it twice in a row. Toggling an attribute off
+ * and on across two animation frames is how a running animation is restarted;
+ * a class would have the same problem, and a data attribute is the plainer
+ * spelling of "this element is doing this now".
+ */
+export const CREDENTIAL_FORM_FLASH = 'data-credential-form-flash'
 
 /**
- * How many dots the ring is drawn from.
+ * Marks the card's action buttons, so the rules below can give them the hover
+ * the product's `Button` has.
  *
- * Twelve gives one dot every 30°, which reads as a continuous arc at this size.
- * The component maps over this, so the ring and the CSS cannot disagree about
- * its length.
+ * An attribute rather than a class because the card's styling is inline: an
+ * inline style cannot express `:hover`, and the alternative — a second CSS module
+ * for a component that predates this package's build pipeline — is more
+ * machinery than one hover wash is worth.
  */
-export const DIAL_DOT_COUNT = 12
-
-/** Class on the progress line that drains the login window. */
-export const PROGRESS_CLASS = 'aishell-cred-progress'
-
-/** Class on the track the progress line sits in. */
-export const PROGRESS_TRACK_CLASS = 'aishell-cred-progress-track'
+export const CREDENTIAL_ACTION = 'data-credential-action'
 
 /**
  * The rules.
  *
- * Colours come from the theme's alias tokens wherever one exists, so the card
- * follows light and dark the way every other surface does.
+ * The ring is drawn in `box-shadow` rather than as a pseudo-element because the
+ * card is a `<form>` whose inline styles already give it `box-shadow:
+ * var(--dsw-elevation-panel)`. An animation on that property replaces the
+ * inline value for its duration and restores it after — so each frame restates
+ * the elevation and adds one ring on top, and the card never drops its lift.
  */
 const CSS = `
-.${DIAL_CLASS} {
-  position: relative;
-  width: 104px;
-  height: 104px;
-  /* Centred in its column: the dial is the card's focal point while a login
-     runs, and the countdown beneath it lines up with the dial's own centre. */
-  margin: 0 auto;
-  display: grid;
-  place-items: center;
+@keyframes aishell-credential-form-flash {
+  0% {
+    box-shadow: var(--dsw-elevation-panel), 0 0 0 0 var(--dsw-alias-state-business-primary);
+  }
+  30% {
+    box-shadow: var(--dsw-elevation-panel), 0 0 0 3px var(--dsw-alias-state-business-primary);
+  }
+  100% {
+    box-shadow: var(--dsw-elevation-panel), 0 0 0 0 var(--dsw-alias-state-business-primary);
+  }
 }
 
-/* The ring is a fixed square centred inside the dial. \`inset: 0\` with
-   \`margin: auto\` is what centres it without touching \`transform\` — the
-   rotation owns that property, and a translate-based centring would be
-   overwritten by every frame of the animation. */
-.${DIAL_RING_CLASS} {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 78px;
-  height: 78px;
-  animation: aishell-cred-spin 1.8s linear infinite;
+[${CREDENTIAL_FORM_FLASH}='true'] {
+  animation: aishell-credential-form-flash 380ms ease-out;
 }
 
-/* One dot. The box is the whole ring square and is rotated into place; the dot
-   itself is drawn by \`::before\` pinned to the box's top edge. Generating the
-   geometry in CSS from \`--i\` keeps twelve rules from having to be written out
-   and kept in step with the dot count. */
-.${DIAL_DOT_CLASS} {
-  position: absolute;
-  inset: 0;
-  transform: rotate(calc(var(--i) * 30deg));
+/*
+ * **The card's actions hover like every other control in the product.**
+ *
+ * The card's fields are styled inline, which cannot express :hover, so the
+ * buttons carried none — the one place in this card that did not respond to the
+ * pointer. The wash and the disabled guard are the product button's own
+ * (ghost:hover / outline:hover), so the two cannot drift apart.
+ */
+[${CREDENTIAL_ACTION}] {
+  transition: background-color 120ms ease;
 }
 
-.${DIAL_DOT_CLASS}::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 0;
-  /* 0 at the tail, 1 at the head: the ramp drives both the size and the
-     opacity, which is what makes the ring read as one sweeping arc. */
-  --t: calc(var(--i) / ${String(DIAL_DOT_COUNT - 1)});
-  width: calc(3px + var(--t) * 6px);
-  height: calc(3px + var(--t) * 6px);
-  border-radius: 50%;
-  background: var(--dsw-alias-button-primary-fill);
-  opacity: calc(0.15 + var(--t) * 0.85);
-  /* Half-translate so the dot is centred on the circle rather than hanging
-     inside it — and so a size change does not shift the dot's own centre. */
-  transform: translate(-50%, -50%);
+@media (hover: hover) {
+  [${CREDENTIAL_ACTION}]:not(:disabled):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+  [${CREDENTIAL_ACTION}='primary']:not(:disabled):hover {
+    /* The filled variant darkens its own fill instead of washing it. */
+    background: var(--dsw-alias-button-primary-hover);
+  }
 }
 
-.${DIAL_LABEL_CLASS} {
-  position: relative;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-  color: var(--dsw-alias-label-secondary);
-  text-align: center;
-  /* The longest label is two CJK glyphs; a little padding keeps the text off
-     the ring's inner edge without shrinking the ring. */
-  max-width: 62px;
-  text-wrap: balance;
+[${CREDENTIAL_ACTION}]:not(:disabled):active {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
-@keyframes aishell-cred-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* The track the draining line sits in. Narrower than the card so it reads as
-   part of the dial group above it rather than as a full-width rule. */
-.${PROGRESS_TRACK_CLASS} {
-  display: block;
-  width: 168px;
-  height: 2px;
-  border-radius: 1px;
-  margin: 0 auto;
-  background: var(--dsw-alias-border-l4);
-}
-
-/* Width is set inline from the countdown — a CSS animation would drift out of
-   step with the wall-clock deadline the text shows, and the two disagreeing is
-   worse than no line at all. */
-.${PROGRESS_CLASS} {
-  display: block;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--dsw-alias-button-primary-fill);
-  transition: width 1s linear;
-}
-
-/* Decorative motion only. Both animations carry information that is already in
-   the text beside them, so removing them loses nothing. */
 @media (prefers-reduced-motion: reduce) {
-  .${DIAL_RING_CLASS} { animation: none; }
-  .${PROGRESS_CLASS} { transition: none; }
+  [${CREDENTIAL_ACTION}] { transition: none; }
+}
+
+/* **The acknowledgement is dropped, not shortened.** Under reduced motion the
+   remaining feedback is the scroll and the focused field, which are the two
+   things that actually settle "did that click do something" — a fast ring would
+   be motion with the same information at a worse moment to read it. */
+@media (prefers-reduced-motion: reduce) {
+  [${CREDENTIAL_FORM_FLASH}='true'] { animation: none; }
 }
 `
 

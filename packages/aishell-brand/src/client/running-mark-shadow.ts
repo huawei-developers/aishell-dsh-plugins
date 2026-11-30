@@ -19,7 +19,7 @@
  * prefers-reduced-motion the mark is static, matching the official
  * whale's own reduced-motion fallback.
  *
- * Shadowing is a default, not a force (plan §2.2): install() and the
+ * Shadowing is a default, not a force: install() and the
  * disposer it returns are symmetric, so disabling the plugin restores
  * the official whale exactly.
  *

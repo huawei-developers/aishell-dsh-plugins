@@ -313,11 +313,10 @@ export class SandboxKeySource {
     signal: AbortSignal | undefined,
   ): Promise<StoredKey> {
     if (credentials === undefined) {
-      // Bilingual, and naming only the condition — the same copy
-      // `aishell-deploy` uses for its blocked tool call. Which affordance
-      // opens the credential form is the UI's business; "authenticate" is what
-      // the reader acts on. No `aishell-e2b:` prefix here either: the tool
-      // layer already prefixes this message with the call that failed.
+      // Bilingual, and naming only the condition. Which affordance opens the
+      // credential form is the UI's business; "authenticate" is what the reader
+      // acts on. No `aishell-e2b:` prefix here either: the tool layer already
+      // prefixes this message with the call that failed.
       throw new SandboxKeyError(
         '未进行华为云 IAM 认证，请认证后重试。'
         + ' / Not authenticated with Huawei Cloud IAM. Please authenticate, then retry.',

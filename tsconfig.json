@@ -15,9 +15,6 @@
       "path": "./packages/aishell-brand"
     },
     {
-      "path": "./packages/aishell-deploy"
-    },
-    {
       "path": "./packages/aishell-huaweicloud-docs"
     },
     {
@@ -43,6 +40,24 @@
     },
     {
       "path": "./packages/aishell-recents"
+    },
+    {
+      "path": "./packages/aishell-connectors"
+    },
+    {
+      "path": "./packages/aishell-ssh"
+    },
+    {
+      "path": "./packages/aishell-kubernetes"
+    },
+    {
+      "path": "./packages/aishell-mysql"
+    },
+    {
+      "path": "./packages/aishell-redis"
+    },
+    {
+      "path": "./packages/aishell-huaweicloud"
     }
   ]
 }

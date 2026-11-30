@@ -3,11 +3,18 @@ packages:
 allowBuilds:
   '@deepseek-ai/dsh-subprocess-local': true
   '@google/genai': false
+  # Optional native acceleration for ssh2's cipher work. The pure-JS path is the
+  # one this repository runs: building the binding needs a C++ toolchain on every
+  # platform that installs the package, and a failed build is the common case.
+  cpu-features: false
   esbuild: true
   koffi: true
   lefthook: true
   node-pty: true
   protobufjs: false
+  # Its install script only tries to compile that same optional binding; skipping
+  # it leaves the library's own implementation, which is what the SSH tests ran.
+  ssh2: false
 minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-agent@0.2.2-rc.3'
   - '@deepseek-ai/dsh-agent-default-model@0.2.2-rc.3'

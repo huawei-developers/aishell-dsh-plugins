@@ -3088,8 +3088,8 @@ export class ConnectorsService {
     })
     throw new ToolRefusal(
       'READ_ONLY',
-      `\`${target}\` is read-only in this session, so \`${op}\` did not run. Ask the person to allow writing to it `
-      + "from AI Shell's environment panel — the conversation's switch, or the target's row — then call again.",
+      `\`${target}\` is read-only in this session, so \`${op}\` did not run. Ask the person to change the tier on `
+      + `that environment's row in the Environments panel, then call again.`,
     )
   }
 

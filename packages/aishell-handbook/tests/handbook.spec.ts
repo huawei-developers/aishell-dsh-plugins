@@ -238,39 +238,52 @@ describe('aishell-handbook — the text', () => {
     expect(HANDBOOK).toMatch(/that question is already answered/)
   })
 
-  it('names both permission modes and where the switch lives', () => {
+  it('names the three tiers, in the words the control shows', () => {
+    // The row's control has three stops, and the prompt has to name them the
+    // way the UI does or a person cannot map the sentence to what they see.
     expect(HANDBOOK).toContain('Read-only')
-    expect(HANDBOOK).toContain('Read-write')
+    expect(HANDBOOK).toContain('Approved write')
+    expect(HANDBOOK).toContain('Autonomous write')
     expect(HANDBOOK).toContain('只读')
-    expect(HANDBOOK).toContain('读写')
-    expect(HANDBOOK).toMatch(/chip/)
+    expect(HANDBOOK).toContain('授权写')
+    expect(HANDBOOK).toContain('自主写')
   })
 
-  it('gives both places the permission chip appears', () => {
-    // The chip is not in one fixed spot: `AishellAccountHint` mounts into
-    // `conversation.composer.dock` (under the input bar, once a session
-    // exists) and `AishellHeroChip` into `conversation.input.dock` (the band
-    // above it, on a blank session). A user told only "beside the input box"
-    // looks in the wrong one of the two on half their screens, which is the
-    // complaint this paragraph exists to prevent.
-    expect(HANDBOOK).toMatch(/under the input box/)
-    expect(HANDBOOK).toMatch(/above the input box/)
-    // And the landmark that survives both: it sits beside the account chip,
-    // which carries the Huawei mark.
-    expect(HANDBOOK).toMatch(/Huawei logo/)
+  it('puts the control in the Environments panel, which is where it is', () => {
+    // The older copy sent a person to a pill beside the account chip under the
+    // composer. That control is gone: the tier is one row per environment, in
+    // the sidebar's Environments panel.
+    expect(HANDBOOK).toMatch(/Environments\*\*\s+panel/)
+    expect(HANDBOOK).toContain('环境')
+    expect(HANDBOOK).not.toMatch(/chip/)
+    expect(HANDBOOK).not.toMatch(/Huawei logo/)
   })
 
   it('does not send the user to a settings page that does not exist', () => {
-    // The mode is out-of-band state with a single control, not a settings
-    // surface. Naming a "permission settings page" is a dead end.
-    expect(HANDBOOK).toMatch(/no "permission settings" page/i)
+    // The tier is a control on each row, not a settings surface. Naming a
+    // "permission settings page" is a dead end.
+    expect(HANDBOOK).toMatch(/no separate "permission settings"\s+page/i)
   })
 
-  it('says a flip takes effect immediately', () => {
-    // A mode change is written into module state the gate reads on the next
-    // call, so there is no restart and nothing to reconnect. The wording says
-    // so rather than leaving it implicit.
-    expect(HANDBOOK).toMatch(/takes effect immediately/)
+  it('says the tier is per conversation and per environment', () => {
+    // One environment can be read-only in one conversation and writable in
+    // another, and the prompt has to say so: a model that treats the tier as a
+    // property of the environment would tell a person the other conversation
+    // changed too.
+    expect(HANDBOOK).toMatch(/per environment, per\s+conversation/)
+    expect(HANDBOOK).toMatch(/only/i)
+  })
+
+  it('says the permission decides what may happen to that environment', () => {
+    // The section answers one question — may the agent change this system —
+    // rather than describing the tiers' philosophy, which the framework's own
+    // guidance already carries.
+    expect(HANDBOOK).toMatch(/decides whether the agent may change/)
+    expect(HANDBOOK).toMatch(/read a database, create a resource, restart a host/)
+  })
+
+  it('tells the model not to route around a refusal', () => {
+    expect(HANDBOOK).toMatch(/another call, another route or another target/)
   })
 
   it('tells the model not to transcribe the section into a reply', () => {

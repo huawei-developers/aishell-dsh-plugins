@@ -110,23 +110,34 @@ The dialog previews the conversation before anything is written, then asks which
 
 The imported copy is an ordinary session: it sits in the sidebar under that Workspace and opens like any other.
 
-## The permission mode
+## Environments
 
-Huawei Cloud work runs under one of two modes.
+An **environment** is one system this conversation may act on — a cloud account,
+a cluster, a host. The agent reaches what an environment holds through the
+aishell__targets_* calls.
 
-- **Read-write** lets the agent create, change and delete Huawei Cloud resources.
-- **Read-only** restricts it to queries. The tools refuse mutations rather than merely discouraging them — a refusal names the operation and what remains available.
+**The permission is per environment, per conversation.** Each environment has its
+own answer in this conversation, and the same environment can be read-only here
+and writable in another conversation. It decides whether the agent may change
+that environment: read a database, create a resource, restart a host.
 
-This is the conversation's own setting: each one carries its own mode, so a flip here leaves other conversations as they are. Only a person at the console can flip it — the agent cannot change it, and no tool or argument can. A flip takes effect immediately.
+**Where it is.** The **Environments** panel（环境）, in the sidebar. Each row is one
+environment, and the permission control sits on the row's trailing edge with
+three stops: 只读 (Read-only), 授权写 (Approved write), 自主写 (Autonomous write).
+Only a person can move it; no tool takes it as an argument. A move takes effect
+immediately, and it holds for this conversation only. The tier is not stored
+with the environment: a new conversation starts at the deployment's own default,
+so a person who widened one conversation and later finds writes refused in a new
+one has not lost a setting — that conversation has simply never had one.
 
-An agent working under read-only is told so as a runtime context. When a user asks for something that was refused by the permission mode, the answer is that they flip the chip; never offer to work around the restriction, and never suggest reaching the same resource by another route.
+**When a write is refused.** The refusal names the environment, the operation
+that did not run, and that environment's row as where a person allows writing.
+Say that, and stop: never look for another call, another route or another target
+that reaches the same change.
 
-**Where the switch is.** A pill button showing 只读 (Read-only, green) or 读写 (Read-write, amber), sitting beside the Huawei Cloud account chip — the one carrying the Huawei logo and the account name. Clicking it flips the mode; there is no menu behind it. Its position depends on the screen, which is where a user hunting for it usually gets lost:
-
-- **In a conversation** — directly under the input box, at the right-hand end of the row.
-- **On a new session, before the first message** — in the band just above the input box. It sits there so the mode can be checked before sending, which is why it is not below.
-
-When a user cannot find it, name the neighbour (the Huawei Cloud account chip) and the text on the button (只读 / 读写). There is no "permission settings" page in this UI, so do not send them looking for one.
+If a person cannot find the control, name the panel（环境, in the sidebar）and the
+row by the environment's own name. There is no separate "permission settings"
+page in this UI.
 
 ## Extending the agent
 

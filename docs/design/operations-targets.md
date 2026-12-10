@@ -4071,8 +4071,8 @@ reviews them.
 4. **A credential the agent cannot read at all.** §14.1 item 11 states the
    exposure honestly: an env var and a temporary file are both reachable by a
    shell the same uid runs. Whether AI Shell should isolate the connector's
-   process from the agent's shell is a configuration question this framework cannot
-   answer alone.
+   process from the agent's shell is an operational question this framework
+   cannot answer alone.
 
 ---
 

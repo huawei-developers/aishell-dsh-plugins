@@ -227,7 +227,7 @@ Without it, Linux invokes the binary with the URL alone and nothing looks for it
 the bare binary and overwrites what the installer wrote. The installer's
 `.desktop` is the authority there.
 
-| Deployment | Registration |
+| AIShell form | Registration |
 |---|---|
 | **Packaged Linux** | **no call** — the installer's `.desktop` only |
 | Development Linux | call it |

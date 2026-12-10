@@ -6,8 +6,8 @@
  * The shipped `SessionStore.prototype` carries
  * `create`, `prepare`, `enter`, `announce`, `flush`, `liveEntryFor`, `get`,
  * `list` and `fork` — **there is no `current()`**. A `sessions.current()` read
- * answers `undefined` in every AIShell instance, so it is not a degraded path: it is a
- * silent one, and the session that came back was the literal `'default'`.
+ * answers `undefined` in every AIShell instance, so it is not a degraded path:
+ * it is a silent one, and the session that came back was the literal `'default'`.
  *
  * ## What the host does provide, and why both
  *

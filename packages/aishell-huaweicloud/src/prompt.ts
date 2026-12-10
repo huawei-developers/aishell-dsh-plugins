@@ -44,6 +44,87 @@ import type {} from '@deepseek-ai/dsh-tools'
 /** Where the first block of this cloud's guidance sits among the assembled sections. */
 export const CLOUD_GUIDANCE_ORDER = 120
 
+/**
+ * Position of the documentation pointer in the assembled prompt.
+ *
+ * **Ahead of this package's guidance, and that gap is deliberate.** The pointer
+ * says where to read about a product; the guidance below says how to operate
+ * this account. Knowing where the authority is belongs before the instructions
+ * that would otherwise be answered from memory.
+ *
+ * A number rather than a named slot, because the framework's placement table is
+ * closed: `PromptSectionOrderName` is `keyof` a fixed constant, so there is no
+ * entry for product-domain background. The table leaves the gap between the
+ * persona prefix (0) and the first policy (500) empty, and 100 sits inside it —
+ * after the prompt has said what it is, before it asks anything of the model.
+ * `aishell-handbook` follows at 110.
+ */
+export const HUAWEICLOUD_DOCS_ORDER = 100
+
+/** The section naming Huawei Cloud's product documentation. */
+export const DOCS_SECTION_NAME = 'aishell:huaweicloud-docs'
+
+/** Root the documentation site is served from. */
+const DOCS_ORIGIN = 'https://support.huaweicloud.com'
+
+/**
+ * One product's documentation index.
+ *
+ * The site's top-level index names each product's `llms.txt` as a path off the
+ * same origin, so a product page is derived rather than written out again.
+ *
+ * @param product - the product path segment, as the index spells it.
+ * @returns that product's documentation index.
+ */
+export const productIndexUrl = (product: string): string => `${DOCS_ORIGIN}/${product}/llms.txt`
+
+/** The Huawei Cloud documentation index. */
+export const DOCS_INDEX_URL = `${DOCS_ORIGIN}/llms.txt`
+
+/** The billing documentation index, which carries the recharge entry. */
+export const BILLING_INDEX_URL = productIndexUrl('billing')
+
+/**
+ * The Huawei Cloud account recharge page.
+ *
+ * Measured rather than quoted: the billing documentation says "the 总览 page or
+ * the 充值 page" without giving either address, and no address is guessable from
+ * the others.
+ *
+ * `account.huaweicloud.com` rather than `console.huaweicloud.com`: the recharge
+ * route lives in the account user center. The `#/userindex/balanceRecharge`
+ * fragment is the route itself — a URL without it opens the user center's
+ * default page, and a fragment never reaches the server, so it survives as long
+ * as the client-side router keeps the name.
+ *
+ * `region` is context only. A balance is account-wide, not per region, so the
+ * value is what the console itself puts in the link, not a choice.
+ */
+export const RECHARGE_URL =
+  'https://account.huaweicloud.com/usercenter/?region=cn-north-4#/userindex/balanceRecharge'
+
+/**
+ * What the model reads about the documentation.
+ *
+ * The last sentence carries the weight: a model asked about a product's quotas
+ * or billing answers from memory unless told not to, and those numbers move
+ * between releases. Naming the authority is what makes the pointer worth
+ * carrying.
+ */
+export const DOCS_POINTER = `Huawei Cloud product documentation — for what a product is, what it supports, its quotas and limits, or its billing model — is indexed at ${DOCS_INDEX_URL}
+
+That index lists every Huawei Cloud product by category, each entry naming the product's own llms.txt. Read it to find the product, then read that product's file for the detail. Do not answer questions about a product's capabilities or limits from memory; they change between releases, and the documentation is the authority.
+
+## Account recharge
+
+When a user needs to top up a Huawei Cloud account, or asks for the recharge page, the page is at a fixed address:
+
+${RECHARGE_URL}
+
+**Show it as a QR code, with the URL underneath as selectable text.** A code can be scanned from another device; the URL is what remains readable when it cannot be.
+
+Two facts decide whether the account can recharge at all, and both live in the billing documentation — <${BILLING_INDEX_URL}>, entry 账户充值: the account must be real-name verified first, and the payment channels depend on the contracting entity. Read that entry rather than answering from memory.`
+
 /** The section naming deployment on Huawei Cloud. */
 export const DEPLOYMENT_SECTION_NAME = 'aishell:huaweicloud-deployment'
 
@@ -127,6 +208,17 @@ export function registerCloudGuidance(ctx: Context): void {
   ctx.inject(['systemPrompt'], (scope) => {
     const present = (renderScope: object | undefined) => (name: string): boolean =>
       ctx.tools.get(name, renderScope) !== undefined
+    // **The documentation pointer comes first, and names no tool.** Where to
+    // read about a product is background the model needs before it plans
+    // anything, and it is as true of an account read-only as of one being
+    // written to. So it is registered unconditionally, at the order the
+    // separate docs package used to take.
+    scope.systemPrompt.section({
+      name: DOCS_SECTION_NAME,
+      order: HUAWEICLOUD_DOCS_ORDER,
+      interpolate: false,
+      text: DOCS_POINTER,
+    })
     scope.systemPrompt.section({
       name: DEPLOYMENT_SECTION_NAME,
       order: CLOUD_GUIDANCE_ORDER,

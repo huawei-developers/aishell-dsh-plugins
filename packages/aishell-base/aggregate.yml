@@ -17,14 +17,12 @@ patchFrom:
   - ../aishell-kubernetes
   - ../aishell-mysql
   - ../aishell-redis
-  - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b
   - ../aishell-deeplink
   - ../aishell-share
   - ../aishell-qr
   - ../aishell-audit
-  - ../aishell-huaweicloud-skills-market
 deps:
   - ../credentials-store
   - ../aishell-llm
@@ -37,14 +35,12 @@ deps:
   - ../aishell-kubernetes
   - ../aishell-mysql
   - ../aishell-redis
-  - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b
   - ../aishell-deeplink
   - ../aishell-share
   - ../aishell-qr
   - ../aishell-audit
-  - ../aishell-huaweicloud-skills-market
 override:
   # The official base pins the entry-point default to deepseek-official /
   # deepseek-flash. AI Shell's only chat route is the aishell gateway, so the

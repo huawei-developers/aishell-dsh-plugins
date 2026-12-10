@@ -51,8 +51,8 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
  *
  * A number because the framework's placement table is closed:
  * `PromptSectionOrderName` is `keyof` a fixed constant, and no entry names
- * product background. `aishell-huaweicloud-docs` resolves its own position the
- * same way, one step ahead of this one.
+ * product background. The Huawei Cloud documentation pointer resolves its own
+ * position the same way, one step ahead of this one.
  *
  * 110 puts this immediately after that pointer (100), both inside the gap the
  * table leaves between the persona prefix (0) and the first policy (500). The

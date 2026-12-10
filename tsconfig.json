@@ -15,9 +15,6 @@
       "path": "./packages/aishell-brand"
     },
     {
-      "path": "./packages/aishell-huaweicloud-docs"
-    },
-    {
       "path": "./packages/aishell-qr"
     },
     {
@@ -34,9 +31,6 @@
     },
     {
       "path": "./packages/aishell-share"
-    },
-    {
-      "path": "./packages/aishell-huaweicloud-skills-market"
     },
     {
       "path": "./packages/aishell-recents"

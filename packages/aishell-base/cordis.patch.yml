@@ -53,11 +53,6 @@
     - id: aishell-redis
       name: '@huaweidevtools/aishell-dsh-redis'
 
-# from ../aishell-huaweicloud-docs
-- insert:
-    - id: aishell-huaweicloud-docs
-      name: '@huaweidevtools/aishell-dsh-huaweicloud-docs'
-
 # from ../aishell-handbook
 - insert:
     - id: aishell-handbook
@@ -89,11 +84,6 @@
 - insert:
     - id: aishell-audit
       name: '@huaweidevtools/aishell-dsh-audit'
-
-# from ../aishell-huaweicloud-skills-market
-- insert:
-    - id: aishell-huaweicloud-skills-market
-      name: '@huaweidevtools/aishell-dsh-huaweicloud-skills-market'
 
 # overridden upstream rows (id-targeted; this layer applies after the official bundles)
 - id: agent-default-model

@@ -13,6 +13,24 @@ through a bastion, which is the framework's business, not this connector's.
 It registers no tools of its own. The model reaches it through
 `targets_run(target, op, args)`, so no cloud name appears in the tool surface.
 
+## What it puts in the prompt
+
+Four sections, registered through `ctx.inject(['systemPrompt'])` so a deployment
+without a system prompt loses them rather than failing to mount:
+
+| Section | Order | What it says |
+|---|---|---|
+| `aishell:huaweicloud-docs` | 100 | Where Huawei Cloud's product documentation is indexed, and that the documentation outranks memory for capabilities, quotas and billing. Also the account recharge address, which the billing page names but never gives. Registered unconditionally — reading it is as useful in a read-only account as in one being written to. |
+| `aishell:huaweicloud-deployment` | 120 | What putting something new into the account takes. Shown when `targets_run` and `target_credential` are reachable. |
+| `aishell:huaweicloud-filing` | 121 | The mainland-China filing requirement. Unconditional: it is worth reading before a server exists, which is when a region is still a choice. |
+| `aishell:huaweicloud-operations` | 122 | What looking after an account that already runs something takes. Shown when `targets_run` and `targets_connect` are reachable. |
+
+The orders are numbers rather than named slots because the framework's
+placement table is closed: `PromptSectionOrderName` is `keyof` a fixed constant,
+and no entry names product-domain background. The gap between the persona prefix
+(0) and the first policy (500) is where background belongs;
+`aishell-handbook` takes 110 between the pointer and this package's own blocks.
+
 ## The operations
 
 | Operation | `readOnly` | What it answers |

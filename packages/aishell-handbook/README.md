@@ -75,9 +75,9 @@ Chinese user where a button is needs the label that user will actually see.
 
 ## Where it sits in the prompt
 
-Immediately after
-[`aishell-huaweicloud-docs`](../aishell-huaweicloud-docs/README.md) at 100, and
-before the first policy at 500:
+Immediately after the Huawei Cloud documentation pointer, now registered by
+[`aishell-huaweicloud`](../aishell-huaweicloud/README.md), at 100, and before
+the first policy at 500:
 
 ```
 deployment:persona-prefix       0

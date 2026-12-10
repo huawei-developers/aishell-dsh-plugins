@@ -58,7 +58,7 @@ export interface Config {
   /**
    * The share service's base URL.
    *
-   * No built-in value: the endpoint belongs to the deployment, and a default
+   * No built-in value: the endpoint belongs to the AIShell instance, and a default
    * would send a person's conversation to a host they never agreed to.
    */
   readonly serviceOrigin: string
@@ -73,8 +73,8 @@ export interface Config {
  * `config.serviceOrigin` with nothing naming the missing setting.
  *
  * No default, for the reason stated above: the address a conversation is
- * uploaded to is the deployment's decision, and a value compiled into this
- * package would be one nobody chose. A deployment supplies it in the profile —
+ * uploaded to is the AIShell instance's decision, and a value compiled into this
+ * package would be one nobody chose. An AIShell instance supplies it in the profile —
  * this bundle's own `cordis.patch.yml` does, reading an environment variable
  * first so an operator can repoint it without republishing.
  */

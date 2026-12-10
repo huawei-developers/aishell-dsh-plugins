@@ -25,7 +25,7 @@
  * beside tools that say "not authenticated" — a failure whose only symptom is
  * the one thing the setting exists to control.
  *
- * A constant cannot be set on one side only. Two deployments that must not see
+ * A constant cannot be set on one side only. Two AIShell instances that must not see
  * each other's credentials (a staging profile beside a production one) differ
  * by *building* differently, which is the honest place for a persistence
  * boundary.

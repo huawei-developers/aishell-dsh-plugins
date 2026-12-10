@@ -5,7 +5,7 @@
  * the window title, the favicon. This half owns what the model reads: one
  * system-prompt section introducing AI Shell (src/prompt.ts), registered in
  * the harness identity's slot so it stands in for the fixed DeepSeek Harness
- * opener in deployments that turn that opener off. The cordis loader needs
+ * opener in AIShell instances that turn that opener off. The cordis loader needs
  * this entry anyway — mounting the package as a loader entry is what makes
  * its `dsh.client` declaration visible to the client-modules scanner and its
  * browser bundle (`lib/client.js`) discoverable at `/plugins/<id>/client.js`.
@@ -14,7 +14,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { registerDeploymentPrompt } from './prompt.ts'
+import { registerAIShellPrompt } from './prompt.ts'
 
 export {
   INSTALLATION_PROMPT, INSTALLATION_SECTION_NAME,
@@ -25,5 +25,5 @@ export const name = 'aishell-brand'
 export const inject: readonly string[] = []
 
 export function apply(ctx: Context): void {
-  registerDeploymentPrompt(ctx)
+  registerAIShellPrompt(ctx)
 }

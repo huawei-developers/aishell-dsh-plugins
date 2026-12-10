@@ -171,8 +171,8 @@ export function createCredentialFormHost(): CredentialFormHost {
       request.signal?.addEventListener('abort', () => { settle({ kind: 'unavailable' }, id) }, { once: true })
 
       if (!show(id, request)) {
-        // No browser half, so nobody will answer. Settling now is what keeps a
-        // deployment without a credential UI from hanging on a tool call.
+        // No browser half, so nobody will answer. Settling now is what keeps an
+        // AIShell instance without a credential UI from hanging on a tool call.
         settle({ kind: 'unavailable' }, id)
       }
       return answer

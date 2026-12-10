@@ -11,7 +11,7 @@
  * them, and the model would then plan around capabilities it does not have.
  *
  * The rest pins the mount itself — that activation registers the whole toolset
- * and does not throw on a deployment missing the optional services.
+ * and does not throw on an AIShell instance missing the optional services.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest'
@@ -92,7 +92,7 @@ describe('aishell-e2b — mount', () => {
   })
 
   it('activates without a system prompt', () => {
-    // The prompt section is an enhancement; a deployment without one should
+    // The prompt section is an enhancement; an AIShell instance without one should
     // lose the guidance rather than the tools.
     hasSystemPrompt = false
 
@@ -177,7 +177,7 @@ describe('aishell-e2b — the guidance section', () => {
 
   it('renders nothing when the tools are absent from the registry entirely', () => {
     const ctx = makeCtx() as { tools: { register: unknown } }
-    // A deployment that never registered them, modelled by clearing first.
+    // An AIShell instance that never registered them, modelled by clearing first.
     apply(ctx as never, makeConfig())
     registered = []
 
@@ -199,8 +199,8 @@ describe('aishell-e2b — the manifest', () => {
   it('names the plugin and requires only the tool registry', async () => {
     const module = await import('../src/index.ts')
     expect(name).toBe('aishell-e2b')
-    // The filesystem and the prompt are optional and taken lazily, so a
-    // deployment without either still gets the sandbox tools.
+    // The filesystem and the prompt are optional and taken lazily, so
+    // an AIShell instance without either still gets the sandbox tools.
     expect(module.inject).toEqual(['tools'])
   })
 })

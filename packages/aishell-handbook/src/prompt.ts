@@ -141,13 +141,13 @@ page in this UI.
 
 ## Extending the agent
 
-The agent's abilities are the plugins a deployment has mounted. A user who wants a capability that is missing installs a DSH-compatible plugin into their profile; it contributes its tools, prompt sections and UI in the same way AI Shell's own plugins do. There is no in-conversation way to add one, so a request for a new ability is answered by saying what to install, not by improvising the capability locally.`
+The agent's abilities are the plugins AIShell has mounted. A user who wants a capability that is missing installs a DSH-compatible plugin into their profile; it contributes its tools, prompt sections and UI in the same way AI Shell's own plugins do. There is no in-conversation way to add one, so a request for a new ability is answered by saying what to install, not by improvising the capability locally.`
 
 /**
  * Register the handbook section.
  *
  * Deferred behind `ctx.inject` rather than declared in this plugin's own
- * `inject`: the handbook is an enhancement, and a deployment without a system
+ * `inject`: the handbook is an enhancement, and an AIShell instance without a system
  * prompt should lose it rather than fail to mount.
  *
  * @param ctx - host context.

@@ -11,7 +11,7 @@
  * The readiness fact is read from the `aishell-client-credentials` settings
  * namespace (`aishell-credentials` owns it; the shadow never names accounts
  * or manages anything). The shadow follows that namespace through
- * `whileServed`, so a deployment without that plugin (this LLM package
+ * `whileServed`, so an AIShell instance without that plugin (this LLM package
  * installed standalone) shows no trace of the dot either — the fact is
  * unknown, not false.
  *
@@ -91,7 +91,7 @@ export function apply(ctx: ClientContext): void {
   }
 
   // The namespace is aishell-credentials', so the shadow follows it through
-  // `whileServed` — a deployment without that plugin shows no trace of the
+  // `whileServed` — an AIShell instance without that plugin shows no trace of the
   // dot instead of painting a permanently-warn one.
   ctx.effect(() => ctx.configForms.whileServed([AISHELL_CREDENTIALS_NS], () => {
     sync()

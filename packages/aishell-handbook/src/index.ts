@@ -20,7 +20,7 @@ export const name = 'aishell-handbook'
  * No required services.
  *
  * The one dependency is taken through `ctx.inject` inside
- * {@link registerHandbook}, so a deployment without a system prompt loses the
+ * {@link registerHandbook}, so an AIShell instance without a system prompt loses the
  * handbook instead of the whole entry failing to activate.
  */
 export const inject: readonly string[] = []

@@ -101,7 +101,7 @@ interface StoredEvent {
  *
  * **The head travels with its content emptied.** The blocks are the rendered
  * prompt this machine assembled; the reader's copy has no use for them, and
- * carrying them would put one deployment's system prompt into another's session.
+ * carrying them would put one AIShell instance's system prompt into another's session.
  * The envelope stays because the format validates the turn, step, role and id.
  *
  * **A compaction checkpoint travels as an append.** `compact-checkpoint` is a

@@ -31,7 +31,7 @@
 # ## The service origin
 #
 # `serviceOrigin` is required, with no default in the package: the address a
-# conversation is uploaded is the deployment's decision, and a value compiled
+# conversation is uploaded is the AIShell instance's decision, and a value compiled
 # into a plugin would be one nobody chose. This row supplies it, and reads the
 # environment first so an operator can point at a staging service without
 # republishing the bundle. Keep the `!!js` expression — a literal here would

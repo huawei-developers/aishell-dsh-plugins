@@ -9,7 +9,7 @@
  * ## What the registry is for
  *
  * `openapi_request` accepts an arbitrary method + URL from the model, so a
- * read-only deployment needs a way to tell a query from a mutation before
+ * read-only AIShell instance needs a way to tell a query from a mutation before
  * signing the request. This script distils the metadata into the smallest
  * table that answers exactly that question, and no more.
  *

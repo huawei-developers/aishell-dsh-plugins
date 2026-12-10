@@ -455,7 +455,7 @@ describe('SandboxKeySource — failures', () => {
     const source = makeSource()
 
     // The remedy is the stored pair, and nothing may point at a Settings page:
-    // there is no such section in this deployment.
+    // there is no such section in this AIShell instance.
     await expect(source.get(undefined)).rejects.toThrow(/access key and secret key/)
     await expect(source.get(undefined)).rejects.not.toThrow(/Settings/)
   })

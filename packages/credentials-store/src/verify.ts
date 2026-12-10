@@ -65,8 +65,8 @@ export interface VerifiedAccount {
    * Every project visible to these credentials.
    *
    * More than one project may share a region name (enterprise projects), which
-   * is why this is not reduced to a region→project map: picking one would be a
-   * deployment decision this module has no basis for.
+   * is why this is not reduced to a region→project map: picking one would be an
+   * AIShell configuration decision this module has no basis for.
    */
   readonly projects: readonly VerifiedProject[]
 }
@@ -216,7 +216,7 @@ export async function verifyCredentials(
   // aggregating proxy or a partial failover answered, and taking `first` then
   // would silently report an account chosen by response order. The projects
   // would also be unusable — `project_id` values from two accounts cannot be
-  // mixed in one deployment — so this is a failure, not a warning.
+  // mixed in one AIShell instance — so this is a failure, not a warning.
   const domains = new Set(parsedProjects.map(project => project.domainId).filter(defined))
   if (domains.size > 1) {
     return {

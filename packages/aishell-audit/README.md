@@ -11,7 +11,7 @@ granted write access to a cloud account, when, and to which account. The session
 log cannot hold them. It is a reconstruction record, and a reader that meets an
 event type it does not recognize refuses the session rather than resuming
 something it cannot interpret — so a custom event type carrying audit data makes
-a deployment without this plugin unable to open the sessions it wrote.
+an AIShell instance without this plugin unable to open the sessions it wrote.
 
 An audit record is also not conversation: its audience is an auditor reading
 backwards, not a replay fold building forwards. The two have different
@@ -39,7 +39,7 @@ wrapping the call.
 `ctx.inject` rather than `ctx.get` at mount when the caller is a separate row:
 the bundle decides row order, and this plugin may load after the one recording.
 `inject` runs the callback when the service exists, whenever that is, which
-keeps the trail wired without making it a requirement — a deployment without
+keeps the trail wired without making it a requirement — an AIShell instance without
 this plugin still runs its plugins, just without an audit trail.
 
 ## The record
@@ -49,7 +49,7 @@ this plugin still runs its plugins, just without an audit trail.
 | `action` | Stable dotted name, `<subsystem>.<action>`. It is what a query filters on, so it names the action rather than the implementation. |
 | `subject` | What the action affected — an account, a route, a resource. Omitted when there is none. Must not carry a secret. |
 | `outcome` | `granted`, `revoked`, `changed`, `denied`, or `failed`, when the action had a direction. |
-| `actor` | Who acted, when the deployment can say. Omitted rather than guessed: a wrong attribution is worse than an absent one. |
+| `actor` | Who acted, when the AIShell instance can say. Omitted rather than guessed: a wrong attribution is worse than an absent one. |
 | `detail` | Free-form, JSON-safe, non-secret. |
 | `time` | Added by the trail at record time. |
 
@@ -82,7 +82,7 @@ code writing it.
 
 **A trail that cannot write reports itself once**, at `warn` — the level the Host
 retains. It does not retry per record, and it does not fail the action. Records
-lost after that point are lost silently, so a deployment that needs to know
+lost after that point are lost silently, so an AIShell instance that needs to know
 should watch the file's modification time or its size, not the log.
 
 ## Install

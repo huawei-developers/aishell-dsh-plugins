@@ -116,7 +116,7 @@ and to a reader the difference is not visible from the card.
 
 | field | meaning |
 |---|---|
-| `serviceOrigin` | the share service's base URL. Required — there is no built-in value, because the address a conversation is uploaded to is the deployment's decision |
+| `serviceOrigin` | the share service's base URL. Required — there is no built-in value, because the address a conversation is uploaded to is the AIShell instance's decision |
 
 The bundle's `cordis.patch.yml` supplies it and reads
 `AISHELL_SHARE_ORIGIN` first, so an operator can point at a staging service

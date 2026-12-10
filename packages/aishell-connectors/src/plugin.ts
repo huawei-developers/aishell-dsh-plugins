@@ -74,7 +74,7 @@ export interface Config {
   /**
    * The authority every conversation starts at: `read_only`, or `read_write`.
    *
-   * **Where every conversation starts is a deployment decision**, so a sandbox
+   * **Where every conversation starts is an AIShell configuration decision**, so a sandbox
    * AI Shell can begin writable without anybody moving rows. It is a starting
    * point, not a ceiling — a session sets its own tier on top of it.
    */
@@ -100,12 +100,12 @@ export const Config = z.object({
    *
    * `readOnly` is the default, and the only safe one: an AI Shell that has not
    * been told it may change production must not begin able to. It is a
-   * configuration decision rather than a per-target one, so a sandbox deployment
+   * configuration decision rather than a per-target one, so a sandbox AIShell instance
    * can start the conversations in it at `autonomousWrite` without anybody
    * moving every row.
    *
    * **Three values, matching the tiers the panel draws.** `approvedWrite` is
-   * the one a production deployment is likely to want: the agent may change
+   * the one a production AIShell instance is likely to want: the agent may change
    * things, and every change is shown to a person first.
    *
    * It is a **starting point, not a ceiling**: a session may set a target below
@@ -368,8 +368,8 @@ export function apply(ctx: Context, config: Config): void {
   // readers nothing is pulling from.
   ctx.effect(() => () => { busy.closeAll() }, 'aishell-connectors: busy stream teardown')
 
-  // **The trail and the event bus, wired once.** `audit` is optional: a
-  // deployment without it loses the record, not the action. The actor is read
+  // **The trail and the event bus, wired once.** `audit` is optional: an
+  // AIShell instance without it loses the record, not the action. The actor is read
   // when the record is written, never captured when work started — a
   // background operation settles minutes later, and the person may sign in in
   // between.

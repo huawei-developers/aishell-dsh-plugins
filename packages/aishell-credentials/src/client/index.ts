@@ -164,7 +164,7 @@ export function apply(ctx: ClientContext): void {
           //
           // **This stream is the answerer's only way to reach a page**, and its
           // absence is silent: `FormStream.attached` counts subscribers, so a tab
-          // whose stream died looks like a deployment with no credential UI. The
+          // whose stream died looks like an AIShell instance with no credential UI. The
           // Host then answers `openCredentialForm` with `collecting: true` and
           // waits for a card no page will draw — the person presses "Update
           // credential" and nothing happens until they reload the whole tab.

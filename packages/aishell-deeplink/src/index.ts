@@ -31,7 +31,7 @@ export const name = 'aishell-deeplink'
  * Required services.
  *
  * `connection` is where the stream route registers. Without it the URL has
- * nowhere to go, so a deployment missing it fails at load instead of silently
+ * nowhere to go, so an AIShell instance missing it fails at load instead of silently
  * accepting links that vanish.
  */
 export const inject = ['connection']

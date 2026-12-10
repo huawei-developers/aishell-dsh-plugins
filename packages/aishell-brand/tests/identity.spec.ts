@@ -9,7 +9,7 @@
  *      deployment persona prefix and every policy — so the model reads who it
  *      is before anything it is asked to reason about.
  *   2. It takes the system prompt through `ctx.inject`, not as a declared
- *      service, so a deployment with no system prompt loses the section
+ *      service, so an AIShell instance with no system prompt loses the section
  *      rather than failing to activate. The browser half of this package
  *      must keep mounting regardless: the brand slots are the product's face
  *      and the identity is only what the model reads.

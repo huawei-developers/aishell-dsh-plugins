@@ -3,7 +3,7 @@
 #
 # The single row mounts a host-only plugin: it registers the targets tools, the
 # connectors service other packages reach through `ctx.connectors`, and the
-# fallback transport every deployment needs.
+# fallback transport every AIShell instance needs.
 #
 # It is a framework, not a provider: on its own it can reach nothing but an
 # address this host can dial. Target kinds and transports come from packages

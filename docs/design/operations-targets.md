@@ -3995,7 +3995,7 @@ pointing at what is left.
 
 ### 16.5 A session's authority
 
-Memory only. A restored conversation starts at the deployment's `startupPosture`
+Memory only. A restored conversation starts at the AIShell instance's `startupPosture`
 and holds no grants of its own: persisting them would restore write access a
 person granted in a conversation that has ended, and there is no surface that
 reviews them.
@@ -4026,7 +4026,7 @@ reviews them.
   a vocabulary nothing else uses. No external standard covers it.
 - **`readOnly` on an operation.** A declaration by the connector. The framework
   trusts and records it; it does not verify it.
-- **The permission model.** `(session, target)`, with a deployment posture as the
+- **The permission model.** `(session, target)`, with an AIShell posture as the
   default and per-target grants and revocations on top (§4), is this design's
   answer. Nothing in the industry names authority this way: sandbox policy is per
   process, cloud STS is per credential, and neither expresses "this conversation,
@@ -4071,7 +4071,7 @@ reviews them.
 4. **A credential the agent cannot read at all.** §14.1 item 11 states the
    exposure honestly: an env var and a temporary file are both reachable by a
    shell the same uid runs. Whether AI Shell should isolate the connector's
-   process from the agent's shell is a deployment question this framework cannot
+   process from the agent's shell is a configuration question this framework cannot
    answer alone.
 
 ---

@@ -1,5 +1,5 @@
 /**
- * What the model reads about this deployment.
+ * What the model reads about AIShell.
  *
  * Two statements, both about what this assistant is running as: what it calls
  * itself, and that what it is made of is not its to change.
@@ -11,21 +11,21 @@
  * `index.ts` — the string one place, the `systemPrompt.section()` call another
  * — the only way to see what the model actually reads is to read both. Here
  * they sit side by side, and `apply()` just calls
- * {@link registerDeploymentPrompt}.
+ * {@link registerAIShellPrompt}.
  *
  * ## Why the brand plugin owns the model's self-introduction
  *
  * The plugin already owns the half of branding a person sees — the sidebar
  * mark, the window title, the favicon. The self-introduction the model reads
- * is the other half of the same concern: what the product calls itself. A
- * deployment that rebrands the shell for its users and leaves the model
+ * is the other half of the same concern: what the product calls itself. An
+ * AIShell instance that rebrands the shell for its users and leaves the model
  * introducing itself as the un-rebranded harness splits one identity across
  * two owners, and the two drift independently.
  *
  * The installation rule belongs beside it for the same reason. Plugin
  * management is a tool the model may reach for, and the remedy it offers is
  * the one that breaks this product; stating the limit where the product is
- * introduced is what keeps it a fact about the deployment rather than a rule
+ * introduced is what keeps it a fact about AIShell rather than a rule
  * each owning plugin has to remember to repeat.
  *
  * ## Why the order is the harness identity's own slot
@@ -33,10 +33,10 @@
  * The text replaces an opener, so it takes the opener's place:
  * `getSectionOrder('HARNESS_IDENTITY')`, the same number the fixed
  * `harness:identity` section registers under, which sorts before everything
- * else in the assembled prompt. A deployment that turns the fixed opener off
+ * else in the assembled prompt. An AIShell instance that turns the fixed opener off
  * (`includeHarnessIdentity: false`) is the one this section stands in for —
- * the profile change itself is the deployment's to make, not this plugin's;
- * a deployment that leaves the fixed opener on renders both, and the name
+ * the profile change itself is AIShell's to make, not this plugin's;
+ * an AIShell instance that leaves the fixed opener on renders both, and the name
  * (`aishell:identity`, not `harness:identity`) keeps the pair two sections
  * rather than one shadowing the other.
  *
@@ -94,12 +94,12 @@ export const INSTALLATION_PROMPT = `Do not change AI Shell's configuration or it
  * Register both statements.
  *
  * Deferred behind `ctx.inject` rather than declared in this plugin's own
- * `inject`: the sections are an enhancement, and a deployment without a system
+ * `inject`: the sections are an enhancement, and an AIShell instance without a system
  * prompt should lose them rather than fail to mount.
  *
  * @param ctx - host context.
  */
-export function registerDeploymentPrompt(ctx: Context): void {
+export function registerAIShellPrompt(ctx: Context): void {
   ctx.inject(['systemPrompt'], (scope) => {
     scope.systemPrompt.section({
       name: IDENTITY_SECTION_NAME,
@@ -126,3 +126,8 @@ export function registerDeploymentPrompt(ctx: Context): void {
     })
   })
 }
+
+/**
+ * @deprecated Renamed to {@link registerAIShellPrompt}; kept so existing imports keep working.
+ */
+export const registerDeploymentPrompt = registerAIShellPrompt

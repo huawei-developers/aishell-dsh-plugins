@@ -26,7 +26,7 @@ import { ToolRefusal } from '@huaweidevtools/aishell-dsh-connectors'
  * Whether this machine can run the cases below at all.
  *
  * The product itself refuses an operation when no binary is installed — that is
- * `NO_TRANSPORT`, and it is the behaviour a deployment without terraform wants.
+ * `NO_TRANSPORT`, and it is the behaviour an AIShell instance without terraform wants.
  * A test suite is a different question: it cannot assert what terraform does
  * without terraform, so it reports the absence instead of failing as though the
  * code were wrong.

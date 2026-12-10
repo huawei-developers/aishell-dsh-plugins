@@ -681,7 +681,7 @@ describe('the filesystem tools', () => {
   })
 
   it('passes no cwd when there is no working-directory service', async () => {
-    // A deployment without the service is not an error: the backend's own
+    // An AIShell instance without the service is not an error: the backend's own
     // default is used, exactly as before this fix. Losing the anchor is a
     // degradation, not a refusal to write.
     await withSandbox()

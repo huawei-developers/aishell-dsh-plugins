@@ -71,7 +71,7 @@ export interface Config {
 /**
  * Settings schema for this entry.
  *
- * Both URLs are Volatile: they are deployment facts that differ between a
+ * Both URLs are Volatile: they are AIShell facts that differ between a
  * staging and a production profile, and a change should apply to the next call
  * rather than requiring a restart.
  */
@@ -89,7 +89,7 @@ export const name = 'aishell-e2b'
  * Required services: the tool registry alone.
  *
  * The filesystem and the system prompt are both optional and taken through
- * `ctx.inject` / `ctx.get` — a deployment without a filesystem loses one
+ * `ctx.inject` / `ctx.get` — an AIShell instance without a filesystem loses one
  * tool's destination, and one without a system prompt loses the guidance
  * section, neither of which should stop the sandbox tools from registering.
  */

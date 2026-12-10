@@ -96,7 +96,7 @@ describe('a hop\'s two environment names', () => {
       const description = hopShape(field).properties?.['target']?.description ?? ''
       expect(description, `${field}: says nothing about the placement`).toMatch(/beside `resource`/i)
       // The example is the shape itself, with placeholders — no name from any
-      // real deployment to be mistaken for one.
+      // real AIShell instance to be mistaken for one.
       expect(description).toMatch(/\{\s*"target":\s*"<environment>"/)
     }
   })

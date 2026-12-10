@@ -76,7 +76,7 @@ If a request would require any of that, stop and say so rather than deploying it
  * Register the guidance section.
  *
  * Deferred behind `ctx.inject` rather than declared in this plugin's own
- * `inject`: the guidance is an enhancement, and a deployment without a system
+ * `inject`: the guidance is an enhancement, and an AIShell instance without a system
  * prompt should lose it rather than fail to mount.
  *
  * @param ctx - host context.

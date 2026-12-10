@@ -128,7 +128,7 @@ export interface GatewayAdapterOptions {
   /** Credential store for reading AK/SK. */
   readonly keyring: CredentialsStore
   /**
-   * Resolve the mounted attachment service, when the deployment has one.
+   * Resolve the mounted attachment service, when the AIShell instance has one.
    *
    * Resolved per request rather than captured at construction: the service is
    * provided by a sibling plugin whose fiber may mount after this one, and a
@@ -253,7 +253,7 @@ const DEFAULT_OUTPUT_WINDOW_SHARE = 0.1
  *
  * Whether the route can COMPACT is a different question and belongs to
  * `compaction-basic`, which owns `headroomTokens`, `thresholdRatio` and
- * `retainRatio` — the three settings that decide it, and the ones a deployment
+ * `retainRatio` — the three settings that decide it, and the ones an AIShell instance
  * overrides per model. Reproducing that arithmetic here would bind this file to
  * defaults it does not control, and miss in both directions: a lowered headroom
  * would leave this adapter rejecting routes the harness would have priced
@@ -839,8 +839,8 @@ export class GatewayAdapter extends LlmAdapter {
 
   /**
    * Resolve one image occurrence's execution-world read path, when the
-   * deployment exposes one. Only enriches the handle text written beside an
-   * image; a deployment without a filesystem provider simply yields the
+   * AIShell instance exposes one. Only enriches the handle text written beside an
+   * image; an AIShell instance without a filesystem provider simply yields the
    * shorter form.
    *
    * Deliberately unguarded, like the official adapters: this throws only for

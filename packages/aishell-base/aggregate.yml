@@ -53,7 +53,7 @@ override:
   # currentSelection()), so it cannot await a network round trip to discover
   # what the gateway currently carries — the harness's own design ("catalog
   # membership is advisory"). A literal real id therefore couples every fresh
-  # session in the deployment to one gateway catalog entry: the day that entry
+  # session in the AIShell instance to one gateway catalog entry: the day that entry
   # is dropped, every new session fails on its first message with
   # AISHELL.1004 until a new bundle is published. `trial` is a reserved alias
   # the gateway guarantees, so the catalog can move without touching this

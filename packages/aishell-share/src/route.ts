@@ -71,7 +71,7 @@ export function readSharePath(url: URL): { kind: string, id: string } | undefine
  * named, and a preview of an unrelated conversation if the id happens to exist.
  *
  * The scheme is deliberately not checked. The family is what identifies a link
- * here, and a deployment whose service spells its links with another scheme
+ * here, and an AIShell instance whose service spells its links with another scheme
  * would still be naming this plugin's resources.
  *
  * @param link - a URL, or its string form as delivered or pasted.

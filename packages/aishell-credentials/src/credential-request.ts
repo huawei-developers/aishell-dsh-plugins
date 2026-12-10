@@ -89,18 +89,18 @@ export type CredentialFormAnswer =
   /**
    * Nobody could be asked: no browser half, or the request could not be shown.
    *
-   * **The browser never sends this.** It is the Host's own answer for a
-   * deployment where no form can appear — a fact only the Host can establish,
-   * because only it knows whether anything is listening.
+   * **The browser never sends this.** It is the Host's own answer for an
+   * AIShell instance where no form can appear — a fact only the Host can
+   * establish, because only it knows whether anything is listening.
    */
   | { readonly kind: 'unavailable' }
 
 /**
  * What a browser can answer with.
  *
- * `unavailable` is excluded: it is the Host's conclusion about the deployment,
- * not a decision a person makes. A form that could not show itself never asks
- * the browser anything.
+ * `unavailable` is excluded: it is the Host's conclusion about the AIShell
+ * instance, not a decision a person makes. A form that could not show itself
+ * never asks the browser anything.
  */
 export type BrowserCredentialFormAnswer =
   | { readonly kind: 'submitted'; readonly value: Record<string, unknown> }
@@ -112,9 +112,9 @@ declare module '@deepseek-ai/cordis' {
      * Ask composed answerers for one filled form. Return an answer to claim the
      * request, or call `next()` to delegate.
      *
-     * **Waterfall**, like `approval/request`: a deployment with no credential UI
-     * mounted reaches the end of the chain and answers `unavailable`, which is a
-     * fact the asker can report rather than a hang.
+     * **Waterfall**, like `approval/request`: an AIShell instance with no
+     * credential UI mounted reaches the end of the chain and answers
+     * `unavailable`, which is a fact the asker can report rather than a hang.
      *
      * @param req - the fields and the lifetime.
      * @mode waterfall

@@ -60,8 +60,8 @@ declare module '@deepseek-ai/cordis' {
     /**
      * The audit surface, provided by this plugin.
      *
-     * Declared non-optional, like every other Cordis service, because a
-     * deployment that mounts this plugin always has it. A caller that must also
+     * Declared non-optional, like every other Cordis service, because an
+     * AIShell instance that mounts this plugin always has it. A caller that must also
      * work where the plugin is absent reads it through `ctx.get('audit')`,
      * whose return type is `T | undefined` — the absence is handled at that
      * call site by the service lookup, not by widening the type here.
@@ -99,7 +99,7 @@ export interface AuditEvent {
   /**
    * Who or what acted, when it is known: a person, a route, a policy.
    *
-   * Omitted when the deployment cannot attribute the action; a fabricated
+   * Omitted when the AIShell instance cannot attribute the action; a fabricated
    * attribution is worse than an honest gap.
    */
   readonly actor?: string

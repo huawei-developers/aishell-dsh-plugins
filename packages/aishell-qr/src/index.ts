@@ -35,7 +35,7 @@ export const name = 'aishell-qr'
 /**
  * No required services.
  *
- * `tools` is taken through `ctx.inject` inside {@link apply}, so a deployment
+ * `tools` is taken through `ctx.inject` inside {@link apply}, so an AIShell instance
  * without a tool registry loses the tool rather than failing to mount an entry
  * whose whole purpose is optional.
  */

@@ -27,7 +27,7 @@ import type { SandboxKeySource } from './sandbox-key.ts'
  * How many pages of a list response to follow before giving up.
  *
  * Bounds one listing at 1000 sandboxes. A filter that matches nothing would
- * otherwise walk an entire account one page at a time; no deployment this
+ * otherwise walk an entire account one page at a time; no AIShell instance this
  * plugin is used against should reach the cap.
  */
 const MAX_LIST_PAGES = 10

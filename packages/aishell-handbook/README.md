@@ -34,7 +34,7 @@ user's actual question.
     read-only vs read-write, who flips it, and why the agent cannot
 
 ## Extending the agent
-    abilities are the plugins a deployment has mounted
+    abilities are the plugins AIShell has mounted
 ```
 
 The full text lives in [`src/prompt.ts`](src/prompt.ts); the block above is its

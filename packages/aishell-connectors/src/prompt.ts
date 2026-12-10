@@ -65,7 +65,7 @@ When a credential is missing, the refusal names the tool that collects it. aishe
  * Register the guidance.
  *
  * Deferred behind `ctx.inject` rather than declared in this package's own
- * `inject`: the guidance is an enhancement, and a deployment without a system
+ * `inject`: the guidance is an enhancement, and an AIShell instance without a system
  * prompt should lose it rather than fail to mount.
  *
  * @param ctx - host context.

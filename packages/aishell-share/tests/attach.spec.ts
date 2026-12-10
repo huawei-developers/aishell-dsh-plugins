@@ -42,7 +42,7 @@ describe('attachToWorkspace', () => {
     expect(attach).toHaveBeenCalledWith('session-1')
   })
 
-  it('does nothing when the deployment has no Workspace registry', async () => {
+  it('does nothing when the AIShell instance has no Workspace registry', async () => {
     // A composition without Workspaces has no groups to join, and requiring
     // the service would refuse to load the plugin over a sidebar feature it
     // does not need.

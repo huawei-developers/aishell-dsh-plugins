@@ -61,8 +61,8 @@ export interface ToolDeps {
   /**
    * The session working-directory service, when one is mounted.
    *
-   * A thunk like {@link resolveFs}, and optional for the same reason: a
-   * deployment without it loses one behaviour (where a relative destination
+   * A thunk like {@link resolveFs}, and optional for the same reason: an
+   * AIShell instance without it loses one behaviour (where a relative destination
    * lands) rather than failing to mount.
    */
   readonly resolveWorkingDirectory: () => SessionDirectories | undefined
@@ -240,7 +240,7 @@ export interface SessionDirectories {
  * handed back and every write under it would fail.
  *
  * Both the service and the agent are optional, and their absence is not an
- * error: a call outside an agent, or a deployment without the service, falls
+ * error: a call outside an agent, or an AIShell instance without the service, falls
  * back to the backend's own default rather than refusing to write.
  *
  * @param deps - the tool dependencies, for the working-directory service.

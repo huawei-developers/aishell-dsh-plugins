@@ -62,7 +62,7 @@ It is **not** a runtime setting, and not a plugin config option. A scope set on
 a reader but not on the writer stores credentials in one namespace and looks for
 them in another: the form says "saved" while every tool says "not
 authenticated". A build-time constant cannot be set on one side only, and two
-deployments that should not see each other's credentials differ by being built
+AIShell instances that should not see each other's credentials differ by being built
 differently — which is the honest place for a persistence boundary.
 
 ## Usage

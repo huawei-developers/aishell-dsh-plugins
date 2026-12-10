@@ -191,7 +191,7 @@ dsh plugin --profile <name> add @huaweidevtools/aishell-dsh-base
   returns `https://<port>-<sandboxId>.<domain>`, following the E2B SDK, whose
   `getHost` composes exactly that hostname. Whether that address is open to
   anyone or requires the sandbox's traffic token is decided by the gateway's
-  network configuration, and has not been verified against a live deployment.
+  network configuration, and has not been verified against a live AIShell instance.
 - **`files.write` feature gates depend on the sandbox's `envd` version.** In
   particular `useOctetStream` needs envd ≥ 0.5.7 — below that the SDK silently
   falls back to multipart. The text writes this plugin performs are unaffected.

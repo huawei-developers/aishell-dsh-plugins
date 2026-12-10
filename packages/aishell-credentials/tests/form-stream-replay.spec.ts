@@ -5,7 +5,7 @@
  * ## The failure this pins
  *
  * `FormStream.attached` counts subscribers, so a tab whose stream ended looks
- * exactly like a deployment with no credential UI. The Host then answers
+ * exactly like an AIShell instance with no credential UI. The Host then answers
  * `openCredentialForm` with `collecting: true` and waits for a card no page will
  * draw: the person presses "Update credential" and **nothing happens**, with no
  * error anywhere. Measured: reloading the tab fixed it, because the reload

@@ -132,7 +132,7 @@ describe('aggregate generator — the real aishell-base manifest', () => {
     //      line is silently lost. The dangerous one is `processor`: dropping
     //      it turns batching off and sends every record in its own request.
     //   2. Replacing either `!!js` escape with a literal would make that env
-    //      var silently stop working — the deployment could no longer repoint
+    //      var silently stop working — the AIShell instance could no longer repoint
     //      the collector or switch to DISABLED without a new bundle.
     const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     const patch = readFileSync(join(repoRoot, 'packages/aishell-base/cordis.patch.yml'), 'utf8')

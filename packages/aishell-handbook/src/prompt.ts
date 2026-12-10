@@ -126,9 +126,10 @@ environment, and the permission control sits on the row's trailing edge with
 three stops: 只读 (Read-only), 授权写 (Approved write), 自主写 (Autonomous write).
 Only a person can move it; no tool takes it as an argument. A move takes effect
 immediately, and it holds for this conversation only. The tier is not stored
-with the environment: a new conversation starts at the deployment's own default,
-so a person who widened one conversation and later finds writes refused in a new
-one has not lost a setting — that conversation has simply never had one.
+with the environment: a new conversation starts at the AIShell instance's own
+default, so a person who widened one conversation and later finds writes
+refused in a new one has not lost a setting — that conversation has simply
+never had one.
 
 **When a write is refused.** The refusal names the environment, the operation
 that did not run, and that environment's row as where a person allows writing.
@@ -141,13 +142,13 @@ page in this UI.
 
 ## Extending the agent
 
-The agent's abilities are the plugins a deployment has mounted. A user who wants a capability that is missing installs a DSH-compatible plugin into their profile; it contributes its tools, prompt sections and UI in the same way AI Shell's own plugins do. There is no in-conversation way to add one, so a request for a new ability is answered by saying what to install, not by improvising the capability locally.`
+The agent's abilities are the plugins AIShell has mounted. A user who wants a capability that is missing installs a DSH-compatible plugin into their profile; it contributes its tools, prompt sections and UI in the same way AI Shell's own plugins do. There is no in-conversation way to add one, so a request for a new ability is answered by saying what to install, not by improvising the capability locally.`
 
 /**
  * Register the handbook section.
  *
  * Deferred behind `ctx.inject` rather than declared in this plugin's own
- * `inject`: the handbook is an enhancement, and a deployment without a system
+ * `inject`: the handbook is an enhancement, and an AIShell instance without a system
  * prompt should lose it rather than fail to mount.
  *
  * @param ctx - host context.

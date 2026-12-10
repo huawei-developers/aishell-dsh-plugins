@@ -38,7 +38,7 @@ export interface WorkspaceRegistry {
  * Record a freshly written session in the Workspace that owns its directory.
  *
  * The registry is read at call time rather than declared in this plugin's
- * `inject`: a deployment without Workspaces has no groups to join, and requiring
+ * `inject`: an AIShell instance without Workspaces has no groups to join, and requiring
  * the service would refuse to load the plugin over a sidebar feature it does not
  * need. `attachSession` is the same call a session created in that Workspace goes
  * through — it revalidates the stored header against the registry's canonical

@@ -12,7 +12,7 @@
 # resemble each other.
 #
 # The row carries no `config`: the defaults point at the published AI Shell
-# services, and a profile that needs another deployment sets apiBaseUrl and
+# services, and a profile that needs another AIShell instance sets apiBaseUrl and
 # domain itself.
 - insert:
     - id: aishell-e2b

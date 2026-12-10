@@ -417,7 +417,7 @@ export class ConnectorsService {
    * ## The model
    *
    * **Authority is held over the pair `(session, target)`.** A session begins at
-   * the **posture** the deployment declares (`Config.startupPosture`), so an AI
+   * the **posture** the AIShell instance declares (`Config.startupPosture`), so an AI
    * Shell configured `autonomousWrite` does not make a person set every target by
    * hand; the default is read-only, which is the safe direction to fail.
    *
@@ -429,7 +429,7 @@ export class ConnectorsService {
    * The map is sparse on purpose: most pairs sit at the posture and are absent.
    */
   private readonly permissions = new Map<string, Map<string, Permission>>()
-  /** The posture a session starts at, from the deployment's configuration. */
+  /** The posture a session starts at, from the AIShell instance's configuration. */
   private readonly startupPosture: Permission
   /** The trail and the event bus, once the plugin has supplied one. */
   private recorder: Recorder | undefined
@@ -506,7 +506,7 @@ export class ConnectorsService {
    * A setter rather than a constructor argument because the service is built
    * before the plugin has finished reading the context, and because a test
    * builds the service with no context at all — in which case nothing is
-   * recorded, which is what a headless deployment is.
+   * recorded, which is what a headless AIShell instance is.
    */
   attachRecorder(recorder: Recorder): void {
     this.recorder = recorder
@@ -546,8 +546,8 @@ export class ConnectorsService {
    * a conversation that does not exist. Acting for it would read
    * `writable: false` and draw a working-looking refusal over a broken request.
    *
-   * Absent when the host offers no session store — a test harness, or a
-   * deployment whose sessions are not enumerable — in which case the named
+   * Absent when the host offers no session store — a test harness, or an
+   * AIShell instance whose sessions are not enumerable — in which case the named
    * session is taken as given. That is the weaker check, and it is the only one
    * available: refusing every named session would make the panel unusable
    * wherever the store is not mounted.

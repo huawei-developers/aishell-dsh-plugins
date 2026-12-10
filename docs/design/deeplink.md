@@ -41,7 +41,7 @@ this document.
 | **Main process** | Electron's main process: OS integration, protocol registration, IPC | plugins never run here |
 | **Host** | A child process the main process spawns: the cordis plugin tree and its HTTP server | not the main process, not a separate application |
 | **Page** | The one web document rendered inside the application's `BrowserWindow`, loaded from `dsh-app://app/` | not an external browser tab |
-| **Browser** | An ordinary external browser, used only in the `aishell web` deployment | never the Page |
+| **Browser** | An ordinary external browser, used only in AIShell's `aishell web` form | never the Page |
 
 ```
 Desktop application
@@ -50,12 +50,12 @@ Desktop application
 └── Page                  Chromium  dsh-app://app/ — the UI; client plugins run here
 ```
 
-| Deployment | UI runs in | `aishell://` registered | Deep links reach it |
+| AIShell form | UI runs in | `aishell://` registered | Deep links reach it |
 |---|---|---|---|
 | **Desktop application** | the Page | yes | **yes** |
 | **`aishell web`** | an external Browser | **no** | no |
 
-Everything here is about the Desktop application. The `aishell web` deployment
+Everything here is about the Desktop application. AIShell's `aishell web` form
 registers no scheme and therefore has no deep links at all.
 
 ---
@@ -227,7 +227,7 @@ Without it, Linux invokes the binary with the URL alone and nothing looks for it
 the bare binary and overwrites what the installer wrote. The installer's
 `.desktop` is the authority there.
 
-| Deployment | Registration |
+| AIShell form | Registration |
 |---|---|
 | **Packaged Linux** | **no call** — the installer's `.desktop` only |
 | Development Linux | call it |

@@ -9,7 +9,7 @@
  *      deployment persona prefix and every policy — so the model reads who it
  *      is before anything it is asked to reason about.
  *   2. It takes the system prompt through `ctx.inject`, not as a declared
- *      service, so a deployment with no system prompt loses the section
+ *      service, so an AIShell instance with no system prompt loses the section
  *      rather than failing to activate. The browser half of this package
  *      must keep mounting regardless: the brand slots are the product's face
  *      and the identity is only what the model reads.
@@ -223,5 +223,21 @@ describe('aishell-brand — the identity section', () => {
     // The copy is the team-agreed one (2026-11-03): who the assistant is, its
     // strength, what powers it, and that it can be extended — nothing else.
     expect(IDENTITY_PROMPT).toBe(`You are AI Shell, an assistant that genuinely gets the user's work done, with particular strength in deploying and operating Huawei Cloud resources. You are powered by DeepSeek Harness (DSH), and the user can extend your abilities by installing DSH-compatible plugins.`)
+  })
+})
+
+describe('aishell-brand — the renamed registration function', () => {
+  it('keeps the deprecated alias reachable from the package entry', async () => {
+    // The alias only honours the compatibility it promises if an importer can
+    // actually reach it: the entry is what `lib/index.js` exports, and a
+    // binding that no entry re-exports is removed by the bundler and absent
+    // from `lib/types/index.d.ts`. Asserting identity here pins both halves —
+    // the export exists and it is the same function, so an old import still
+    // registers the section.
+    const entry = await import('../src/index.ts')
+    // Both halves asserted: identity alone passes when both are `undefined`,
+    // which is exactly the tree-shaken state this test exists to rule out.
+    expect(typeof entry.registerAIShellPrompt).toBe('function')
+    expect(entry.registerDeploymentPrompt).toBe(entry.registerAIShellPrompt)
   })
 })

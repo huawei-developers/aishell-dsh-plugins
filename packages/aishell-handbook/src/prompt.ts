@@ -126,9 +126,10 @@ environment, and the permission control sits on the row's trailing edge with
 three stops: 只读 (Read-only), 授权写 (Approved write), 自主写 (Autonomous write).
 Only a person can move it; no tool takes it as an argument. A move takes effect
 immediately, and it holds for this conversation only. The tier is not stored
-with the environment: a new conversation starts at the deployment's own default,
-so a person who widened one conversation and later finds writes refused in a new
-one has not lost a setting — that conversation has simply never had one.
+with the environment: a new conversation starts at the AIShell instance's own
+default, so a person who widened one conversation and later finds writes
+refused in a new one has not lost a setting — that conversation has simply
+never had one.
 
 **When a write is refused.** The refusal names the environment, the operation
 that did not run, and that environment's row as where a person allows writing.

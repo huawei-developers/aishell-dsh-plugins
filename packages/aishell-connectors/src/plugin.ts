@@ -74,9 +74,9 @@ export interface Config {
   /**
    * The authority every conversation starts at: `read_only`, or `read_write`.
    *
-   * **Where every conversation starts is an AIShell configuration decision**, so a sandbox
-   * AI Shell can begin writable without anybody moving rows. It is a starting
-   * point, not a ceiling — a session sets its own tier on top of it.
+   * **Where every conversation starts is an AIShell configuration decision**,
+   * so a sandbox AI Shell can begin writable without anybody moving rows. It
+   * is a starting point, not a ceiling — a session sets its own tier on top of it.
    */
   readonly startupPosture: Permission
 }
@@ -100,9 +100,9 @@ export const Config = z.object({
    *
    * `readOnly` is the default, and the only safe one: an AI Shell that has not
    * been told it may change production must not begin able to. It is a
-   * configuration decision rather than a per-target one, so a sandbox AIShell instance
-   * can start the conversations in it at `autonomousWrite` without anybody
-   * moving every row.
+   * configuration decision rather than a per-target one, so a sandbox AIShell
+   * instance can start the conversations in it at `autonomousWrite` without
+   * anybody moving every row.
    *
    * **Three values, matching the tiers the panel draws.** `approvedWrite` is
    * the one a production AIShell instance is likely to want: the agent may change

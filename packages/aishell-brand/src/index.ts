@@ -6,9 +6,10 @@
  * system-prompt section introducing AI Shell (src/prompt.ts), registered in
  * the harness identity's slot so it stands in for the fixed DeepSeek Harness
  * opener in AIShell instances that turn that opener off. The cordis loader
- * needs this entry anyway — mounting the package as a loader entry is what makes
- * its `dsh.client` declaration visible to the client-modules scanner and its
- * browser bundle (`lib/client.js`) discoverable at `/plugins/<id>/client.js`.
+ * needs this entry anyway — mounting the package as a loader entry is what
+ * makes its `dsh.client` declaration visible to the client-modules scanner
+ * and its browser bundle (`lib/client.js`) discoverable at
+ * `/plugins/<id>/client.js`.
  *
  * @module @huaweidevtools/aishell-dsh-brand
  */

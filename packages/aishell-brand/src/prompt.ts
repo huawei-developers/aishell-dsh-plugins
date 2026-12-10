@@ -128,6 +128,7 @@ export function registerAIShellPrompt(ctx: Context): void {
 }
 
 /**
- * @deprecated Renamed to {@link registerAIShellPrompt}; kept so existing imports keep working.
+ * @deprecated Renamed to {@link registerAIShellPrompt}; kept so existing
+ * imports keep working.
  */
 export const registerDeploymentPrompt = registerAIShellPrompt

@@ -362,6 +362,24 @@ export async function list(session?: string): Promise<Answer<ListResult>> {
   return await call<ListResult>('list', session === undefined ? {} : { session })
 }
 
+/**
+ * Test one target's credential now, and record the answer.
+ *
+ * **Session-scoped**, because the probe runs against the target a conversation
+ * is looking at and the Host resolves the target's connector through the same
+ * registry the listing read. The answer carries the new state and, when the
+ * system names who the credential acts as, that name.
+ *
+ * @param session - the conversation asking.
+ * @param label - the target to test.
+ * @returns the recorded probe and the resulting state.
+ */
+export async function probeTarget(
+  session: string,
+  label: string,
+): Promise<Answer<{ readonly credential: string; readonly probe?: TargetRow['probe'] }>> {
+  return await call('probe', { session, label })
+}
 
 /**
  * Set what this conversation may do to one target.

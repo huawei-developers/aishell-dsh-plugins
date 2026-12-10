@@ -35,7 +35,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 // Type-only: pulls the `ctx.remote` merge (the Gateway's generated namespace).
 import { OperationsPanel, type OperationsPanelInjected } from './OperationsPanel.tsx'
-import { publishEvent, publishReconnected, type ClientEvent } from './api.ts'
+import { publishEvent, publishReconnected, subscribeEvents, type ClientEvent } from './api.ts'
 import { TYPERT_REMOTE } from './typert.remote.ts'
 // Type-only: pulls the ctx.remote merge (the Gateway's generated namespace).
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
@@ -279,23 +279,80 @@ export function apply(ctx: ClientContext): void {
     return () => { entry(); page() }
   }), 'aishell-connectors: environments page')
 
-  // **The panel opens itself once, at start-up.** A tab a person has to find in
-  // the guide is a feature they do not know exists: the panel's whole job is to
-  // say what this Session can reach, and a Session nobody has opened it in says
-  // nothing. `openTab` is idempotent for a page kind — a second call reveals the
-  // tab that is already there rather than stacking another — so a reload cannot
-  // multiply it.
+  /**
+   * Open the panel for every conversation that comes on screen.
+   *
+   * **A tab a person has to find in the guide is a feature they do not know
+   * exists.** The panel's whole job is to say what this conversation can reach,
+   * and a conversation nobody has opened it in says nothing — including a new
+   * one, which is exactly when the answer is worth seeing. So it opens on the
+   * mounted conversation rather than once at start-up.
+   *
+   * **`openTab` is idempotent for a page kind**: a second call reveals the tab
+   * that is already there rather than stacking another, so switching back to a
+   * conversation that already has it costs nothing. The call is made a turn
+   * later because the mounted Session changes before React renders the
+   * selection that causes it; opening synchronously would act on a frame that is
+   * not composed yet.
+   *
+   * A conversation the host has not minted a frame for yet is the case the
+   * `catch` swallows — headless, or not-yet-composed. The guide entry above is
+   * the door a person can still use.
+   */
   ctx.effect(() => {
-    const timer = setTimeout(() => {
-      try {
-        ctx.sidebarRight.openTab(OPERATIONS_KIND)
-      } catch {
-        // No frame to open into yet — a headless or a not-yet-composed client.
-        // The guide entry above is the door a person can still use.
-      }
-    }, 0)
-    return () => { clearTimeout(timer) }
-  }, 'aishell-connectors: open the operations panel')
+    let pending: ReturnType<typeof setTimeout> | undefined
+    const open = (): void => {
+      if (pending !== undefined) clearTimeout(pending)
+      pending = setTimeout(() => {
+        pending = undefined
+        if (ctx.sidebarRight.mounted.getSnapshot() === undefined) return
+        try {
+          ctx.sidebarRight.openTab(OPERATIONS_KIND)
+        } catch {
+          // See above.
+        }
+      }, 0)
+    }
+    open()
+    const stop = ctx.sidebarRight.mounted.subscribe(open)
+    return () => {
+      if (pending !== undefined) clearTimeout(pending)
+      stop()
+    }
+  }, 'aishell-connectors: open the operations panel per conversation')
+
+  /**
+   * Bring the panel back when a `targets_*` call starts touching an environment.
+   *
+   * **A closed tab stays closed through the conversation otherwise.** The panel
+   * opens when a conversation comes on screen; a person who closed it and then
+   * asked the agent to do something to an environment watched the work happen
+   * with no view of which system it was changing. Every call that touches one
+   * announces `busy` — `runTarget`, `openChannel` and `runOnChannel` all do — so
+   * that frame is the signal.
+   *
+   * **It watches here, not in the panel.** A closed tab's component is gone and
+   * receives no events; this registration outlives it. `openTab` is idempotent
+   * for a page kind, so a call that lands while the tab is already up reveals
+   * it rather than stacking a second one.
+   *
+   * **Only `busy: true`, and only for its own conversation.** The host hands
+   * every surface every frame; a call in another conversation must not pull
+   * this one's panel open.
+   */
+  ctx.effect(() => subscribeEvents(event => {
+    if (event.kind !== 'busy' || !event.busy) return
+    // **Only the conversation on screen.** The host delivers every session's
+    // frames to every surface, and `openTab` acts on the mounted Session: a call
+    // in another conversation would pull this one's panel open for a change it
+    // does not show.
+    if (event.session !== ctx.sidebarRight.mounted.getSnapshot()) return
+    try {
+      ctx.sidebarRight.openTab(OPERATIONS_KIND)
+    } catch {
+      // No frame to open into — the same case the start-up call swallows.
+    }
+  }), 'aishell-connectors: reveal the panel on a call')
 
   // ── The write authorisation card ──────────────────────────────────────────
   //

@@ -761,6 +761,11 @@ export const huaweicloudConnector: Connector<HuaweiCloudAuth> = {
    * required, it costs one round trip, and a refused pair answers 401/403. That
    * is the distinction the answer needs — `rejected` means replace the key,
    * anything else means try again later.
+   *
+   * **No `upstream`, because the API this asks is on the public internet.** The
+   * framework hands a probe the stream it walked for the target's own service;
+   * a cloud account's service is IAM at a fixed public address, so a route there
+   * would be a route to nothing, and the stream is never walked for one.
    */
   async probe(auth: HuaweiCloudAuth): Promise<ProbeResult> {
     const checkedAt = Date.now()

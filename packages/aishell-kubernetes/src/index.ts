@@ -33,6 +33,7 @@ import type {
   Enrollment,
   OpSpec,
   ParseResult,
+  ProbeResult,
   ResourceRecord,
   ResourceRef,
   RunContext,
@@ -40,6 +41,34 @@ import type {
 import { ToolRefusal } from '@huaweidevtools/aishell-dsh-connectors'
 import { CancellableHttpLibrary, portForwardHandler, serverOf, tunnelMiddleware } from './tunnel.ts'
 import { wrapHttpLibrary } from '@kubernetes/client-node'
+
+/**
+ * How long one credential probe may wait before the cluster counts as unanswered.
+ *
+ * **The deadline is this module's, not the library's.** The direct path's HTTP
+ * library takes no signal, so a cluster at an address that silently drops
+ * packets leaves the request open until the socket gives up — minutes, during
+ * which the row reads as busy for a question nobody can cancel. Ten seconds is
+ * longer than a healthy `list pods` and short enough that the row settles while
+ * the person is still looking at it.
+ */
+const PROBE_TIMEOUT_MS = 10_000
+
+/**
+ * A promise that never settles, used to bound a call the library will not cancel.
+ *
+ * The rejection is `unknown` at the call site — nothing was learned about the
+ * credential, only that the cluster did not answer — and the timer is unref'd so
+ * a host is not kept alive by a probe that has already been forgotten.
+ */
+function deadline(): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`the cluster did not answer within ${String(PROBE_TIMEOUT_MS)} ms`))
+    }, PROBE_TIMEOUT_MS)
+    timer.unref?.()
+  })
+}
 
 /** What a person supplies: a kubeconfig, and which context in it. */
 export interface KubeAuth {
@@ -255,6 +284,72 @@ export const kubernetesConnector: Connector<KubeAuth> = {
       // AI Shell has no address for it — and it runs before any edge opens, so
       // there is no live pipe to unwind.
       throw new ToolRefusal('NO_ENDPOINT', error instanceof Error ? error.message : String(error))
+    }
+  },
+
+  /**
+   * Whether this kubeconfig reaches its cluster.
+   *
+   * **One read answers the whole question.** Listing the default namespace's
+   * pods is a single API call that proves the address, the TLS trust and the
+   * credential together, and it is the same call the connector's `list_pods`
+   * makes — so a target shown as verified is a target whose documented
+   * operation works. `limit: 1` keeps the answer small; the listing is a probe,
+   * not an inventory, and nothing here reads what it returned.
+   *
+   * **The name reported back is the cluster's own**, read from the kubeconfig.
+   * `describe` composes the same value, and a probe that omitted it would leave
+   * the row naming this cluster without the check behind that name.
+   *
+   * @param auth - the stored kubeconfig.
+   * @param upstream - the stream a `serviceRoute` walked to this cluster's API
+   *   server, when the target has one.
+   * @returns verified with the cluster's name, or the reason it could not be
+   *   reached.
+   */
+  async probe(auth: KubeAuth, upstream?: Duplex): Promise<ProbeResult> {
+    const checkedAt = Date.now()
+    let kc: k8s.KubeConfig
+    try {
+      kc = clientFor(auth)
+    } catch (error) {
+      // The value was filed but is not a document: there is no cluster to ask,
+      // and the credential is what is wrong.
+      return {
+        outcome: 'rejected',
+        reason: `this kubeconfig could not be read: ${error instanceof Error ? error.message : String(error)}`,
+        checkedAt,
+      }
+    }
+    const name = kc.getCurrentCluster()?.name
+    try {
+      // **The same client `run` uses, over the same tunnel.** A private
+      // cluster's API server answers only from inside its network, and
+      // `configurationFor` is what sends the request through the stream the
+      // framework walked.
+      const core = new k8s.CoreV1Api(configurationFor(kc, upstream))
+      await Promise.race([core.listNamespacedPod({ namespace: 'default', limit: 1 }), deadline()])
+      return {
+        outcome: 'verified',
+        checkedAt,
+        ...(name === undefined ? {} : { identity: { name } }),
+      }
+    } catch (error) {
+      // **A refused credential and an unreachable server are different answers**,
+      // and only the HTTP status tells them apart: 401 and 403 mean the cluster
+      // was asked and said no, which a person fixes by replacing the kubeconfig.
+      // Anything else — a dead address, a TLS mismatch, this probe's own deadline
+      // — means the cluster could not be asked at all, and replacing the
+      // credential would not help.
+      const status = (error as { readonly response?: { readonly statusCode?: number } }).response?.statusCode
+      const refused = status === 401 || status === 403
+      return {
+        outcome: refused ? 'rejected' : 'unknown',
+        reason: refused
+          ? `this cluster refused the kubeconfig (HTTP ${String(status)})`
+          : (error instanceof Error ? error.message : String(error)),
+        checkedAt,
+      }
     }
   },
 

@@ -47,7 +47,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { RiskConfirmation, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
-  gateStillAsks, list, setPermission, subscribeEvents, subscribeReconnected, TIER_ORDER, widensAuthority,
+  gateStillAsks, list, probeTarget, setPermission, subscribeEvents, subscribeReconnected, TIER_ORDER, widensAuthority,
   type ConnectorRow,
   type PermissionTier,
   type TargetRow,
@@ -420,7 +420,7 @@ function tierTitleKey(tier: PermissionTier): 'permission.title.readOnly' | 'perm
  * the row has room for a sentence. A target that is being operated gets its
  * indication from the row's own treatment, not from a bullet.
  */
-function Row({ target, busy, pending, asking, connectors, t, resolveText, onSelectTier, onConfigure }: {
+function Row({ target, busy, pending, asking, connectors, t, resolveText, onSelectTier, onConfigure, onVerify }: {
   readonly target: TargetRow
   /** Whether a tool call is occupying this target right now. */
   readonly busy: boolean
@@ -434,6 +434,8 @@ function Row({ target, busy, pending, asking, connectors, t, resolveText, onSele
   readonly asking?: PermissionTier | undefined
   readonly onSelectTier: (next: PermissionTier) => void
   readonly onConfigure: () => void
+  /** Ask the system whether this environment's credential works. */
+  readonly onVerify: () => void
 }): ReactNode {
   const alert = metaFor(target, t)
 
@@ -496,8 +498,26 @@ function Row({ target, busy, pending, asking, connectors, t, resolveText, onSele
           only spoken fact, so it appears only for something that needs a
           decision: a connector that is not installed, a credential that was
           refused, or one that was never filed.
+
+          **"Not verified" is a button, and the rest are labels.** That badge is
+          the one this row can settle in place: the credential is filed and
+          nothing has asked the system whether it works, so a press runs the
+          probe and the badge follows the answer. The others report a fact the
+          person has to go and fix, which is not this row's action.
         */}
-        {alert !== undefined && <Capsule tone={alert.tone}>{alert.text}</Capsule>}
+        {alert === undefined ? null : target.credential === 'unverified' ? (
+          <button
+            type="button"
+            className={C.verifyBadge}
+            onClick={() => { onVerify() }}
+            disabled={busy || pending}
+            title={t('row.verifyHint')}
+          >
+            <Tag tone={alert.tone}>{alert.text}</Tag>
+          </button>
+        ) : (
+          <Capsule tone={alert.tone}>{alert.text}</Capsule>
+        )}
 
         {/*
           **Authority owns the trailing edge.** It is the row's only control that
@@ -818,6 +838,42 @@ export function OperationsPanel({
   }, [setTier])
 
   /**
+   * Test one environment's credential, because its row says it was never checked.
+   *
+   * **The badge is the only place that fact is actionable.** "Not verified" means
+   * a credential is filed and nothing has asked the system whether it works; the
+   * row that says so is where a person can fix that, and sending them to a
+   * settings page for it would name a surface that does not exist. So the badge
+   * itself is the button.
+   *
+   * **One guard, the same one the tier control uses.** A second press while the
+   * first is in flight would run two probes against the same cluster, and the
+   * later answer would overwrite the earlier one for a system that was only
+   * asked once.
+   *
+   * A connector that declares no `probe` leaves the credential `unverified`,
+   * so the badge stays: that is the honest result of asking a connector that
+   * cannot answer.
+   */
+  const verifyTarget = useCallback(async (label: string) => {
+    if (inFlight.current.has(label)) return
+    inFlight.current.add(label)
+    setPendingPermission(current => new Set(current).add(label))
+    try {
+      const answer = await probeTarget(sessionId, label)
+      if (!answer.ok) setError(sentenceFor(answer.error, t))
+      await reload()
+    } finally {
+      inFlight.current.delete(label)
+      setPendingPermission(current => {
+        const next = new Set(current)
+        next.delete(label)
+        return next
+      })
+    }
+  }, [sessionId, reload, t])
+
+  /**
    * Apply the pending widening, once the acknowledgement is ticked.
    *
    * **The ref guard is not belt-and-braces.** `setConfirmation(undefined)` does
@@ -908,6 +964,7 @@ export function OperationsPanel({
             resolveText={resolveText}
             onSelectTier={next => { pressPermission(target, next) }}
             onConfigure={openConfiguration}
+            onVerify={() => { void verifyTarget(target.label) }}
           />
         ))}
       </ul>

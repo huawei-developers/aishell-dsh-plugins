@@ -301,8 +301,7 @@ function credentialFor(
       // value that nothing has tested is still a stored value, and the identity
       // `describe` composed — a cluster's own name — is the fact they recognise.
       // The word this replaces, "not checked", described this framework's
-      // bookkeeping instead: a Kubernetes target has no probe at all, so it would
-      // have read that way forever, through every successful operation.
+      // bookkeeping instead.
       //
       // The dot stays quiet: nothing was decided, so nothing needs attention.
       return { text: who ?? t('page.credentialUnchecked'), dot: 'quiet' }

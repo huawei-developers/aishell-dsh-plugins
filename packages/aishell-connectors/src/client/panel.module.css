@@ -257,6 +257,45 @@
 }
 
 /*
+ * **The "not verified" badge, as a button.** The capsule keeps its look — the
+ * tone, the radius and the type are `Tag`'s — and only the affordance changes:
+ * a pointer, a hover that darkens the capsule's own ink, and a focus ring. A
+ * person who does not press it loses nothing; one who does settles the question
+ * the badge raises, on the row that raised it.
+ *
+ * **The button resets what a button brings.** A native one carries padding,
+ * border and a background, and any of the three would move the capsule off the
+ * row's baseline or draw a second shape around it.
+ */
+.verifyBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.verifyBadge:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .verifyBadge:not(:disabled):hover > * {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.verifyBadge:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+/*
  * The second line: the row's facts, each as its own capsule, and the gear.
  *
  * A row of tags rather than a run of dot-separated text. `Credential rejected ·

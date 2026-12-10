@@ -125,6 +125,8 @@ export const zh = {
   'row.noCredential': '未配置凭证',
   'row.credentialRejected': '凭证被拒绝',
   'row.unverified': '尚未验证',
+  /** Hover text on that badge, which is also the button that clears it. */
+  'row.verifyHint': '点击检查这份凭证是否可用',
   /** How many machines a route passes through before it reaches this one. */
   'row.hopOne': '经 {count} 台中转',
   'row.hopMany': '经 {count} 台中转',
@@ -311,6 +313,8 @@ export const en = {
   'row.noCredential': 'No credential',
   'row.credentialRejected': 'Credential rejected',
   'row.unverified': 'Not verified',
+  /** Hover text on that badge, which is also the button that clears it. */
+  'row.verifyHint': 'Check whether this credential works',
   'row.hopOne': 'via {count} relay',
   'row.hopMany': 'via {count} relays',
   'row.connectorMark': '{target} ({connector}): {state}',

@@ -2239,8 +2239,19 @@ export class ConnectorsService {
       return ok({ probe: undefined, credential: this.credentialStateOf(label) })
     }
     let result: ProbeResult
+    // **The probe reaches the target's service the way every other call does.**
+    // A private cluster's API server answers only from inside its network, and
+    // the route that gets there is the target's `serviceRoute` — the walk
+    // `runTarget` makes, and the only road a connector knows nothing about. A
+    // probe that dialled the address from here would never get an answer, and
+    // the row would stay in "checking" for as long as the person watched it.
+    const serviceRoute = record.serviceRoute ?? []
+    let walked: Awaited<ReturnType<ConnectorsService['openServiceStream']>> | undefined
     try {
-      result = await connector.probe(auth)
+      walked = serviceRoute.length === 0
+        ? undefined
+        : await this.openServiceStream(label, record.kind, connector, serviceRoute)
+      result = await connector.probe(auth, walked?.stream)
     } catch (error) {
       // **A probe that throws is `unknown`, never `rejected`.** A network that
       // is down, a 500, a TLS failure — each leaves the credential untested,
@@ -2251,6 +2262,10 @@ export class ConnectorsService {
         reason: error instanceof Error ? error.message : String(error),
         checkedAt: Date.now(),
       }
+    } finally {
+      // The channels the walk opened are released on the way out, success or
+      // refusal — a probe is one question, not a handle.
+      if (walked !== undefined) await closeWalked(walked.opened)
     }
     // **The learned name rides on the probe's own answer.** `recordProbe` writes
     // the whole result, so a name a probe learned is replaced by the next probe's

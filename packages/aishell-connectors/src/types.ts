@@ -855,7 +855,23 @@ export interface Connector<Auth = unknown> {
 
   parse(value: unknown, via: Enrollment['method']): ParseResult<Auth>
   describe(auth: Auth): AuthDescription
-  probe?(auth: Auth): Promise<ProbeResult>
+  /**
+   * Whether this credential works, tested against the target's own service.
+   *
+   * **`upstream` is the stream a `serviceRoute` walked to reach that service.**
+   * A private cluster's API server answers only from inside its network, and the
+   * framework holds the route that gets there — the same walk `run` receives for
+   * the same reason. A probe that dialled the address itself would work on a
+   * public endpoint and hang on a private one, which is the state a permanent
+   * "not verified" badge told nobody about. Mounted the way `run` is: absent
+   * when the target has no `serviceRoute`, and the connector then dials.
+   *
+   * @param auth - the stored credential.
+   * @param upstream - the stream that reaches this target's service, when a
+   *   `serviceRoute` provided one.
+   * @returns the answer, with the name the system reports for it when it has one.
+   */
+  probe?(auth: Auth, upstream?: Duplex): Promise<ProbeResult>
   refresh?(auth: Auth): Promise<Auth | undefined>
   /**
    * Where this target's own service listens — the destination a `serviceRoute`'s

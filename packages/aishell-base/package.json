@@ -30,6 +30,7 @@
     "@huaweidevtools/aishell-dsh-client-credentials": "workspace:*",
     "@huaweidevtools/aishell-dsh-brand": "workspace:*",
     "@huaweidevtools/aishell-dsh-deploy": "workspace:*",
+    "@huaweidevtools/aishell-dsh-recents": "workspace:*",
     "@huaweidevtools/aishell-dsh-huaweicloud-docs": "workspace:*",
     "@huaweidevtools/aishell-dsh-handbook": "workspace:*",
     "@huaweidevtools/aishell-dsh-e2b": "workspace:*",

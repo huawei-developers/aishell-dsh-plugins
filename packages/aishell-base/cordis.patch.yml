@@ -23,6 +23,11 @@
     - id: aishell-deploy
       name: '@huaweidevtools/aishell-dsh-deploy'
 
+# from ../aishell-recents
+- insert:
+    - id: aishell-recents
+      name: '@huaweidevtools/aishell-dsh-recents'
+
 # from ../aishell-huaweicloud-docs
 - insert:
     - id: aishell-huaweicloud-docs

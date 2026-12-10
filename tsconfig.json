@@ -40,6 +40,9 @@
     },
     {
       "path": "./packages/aishell-huaweicloud-skills-market"
+    },
+    {
+      "path": "./packages/aishell-recents"
     }
   ]
 }

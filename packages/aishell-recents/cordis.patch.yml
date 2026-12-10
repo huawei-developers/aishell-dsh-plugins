@@ -1,0 +1,16 @@
+# aishell-recents bundle patch: mounts the cross-workspace Recents block.
+#
+# One row mounts both halves. The Host half is deliberately empty: it exists so
+# the client-modules scanner reads this package's `dsh.client` declaration and
+# serves its `lib/client.js`. The Page half owns the whole feature — it
+# subscribes to the public Session and Workspace controllers, injects the block
+# beside the sidebar workspace region, and persists the fold and filter state
+# in the Page.
+#
+# The block is a shadow because the sidebar's workspace region is a `single`
+# slot owned by ui-workspace. It anchors on the `data-sidebar-workspace-header`
+# and `data-sidebar-list-area` attributes the host writes itself (never on
+# CSS-module hashes), and hides itself when neither is present.
+- insert:
+    - id: aishell-recents
+      name: '@huaweidevtools/aishell-dsh-recents'

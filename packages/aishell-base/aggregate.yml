@@ -11,6 +11,7 @@ patchFrom:
   - ../aishell-credentials
   - ../aishell-brand
   - ../aishell-deploy
+  - ../aishell-recents
   - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b
@@ -25,6 +26,7 @@ deps:
   - ../aishell-credentials
   - ../aishell-brand
   - ../aishell-deploy
+  - ../aishell-recents
   - ../aishell-huaweicloud-docs
   - ../aishell-handbook
   - ../aishell-e2b

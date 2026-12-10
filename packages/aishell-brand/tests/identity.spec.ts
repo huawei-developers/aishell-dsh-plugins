@@ -225,3 +225,19 @@ describe('aishell-brand — the identity section', () => {
     expect(IDENTITY_PROMPT).toBe(`You are AI Shell, an assistant that genuinely gets the user's work done, with particular strength in deploying and operating Huawei Cloud resources. You are powered by DeepSeek Harness (DSH), and the user can extend your abilities by installing DSH-compatible plugins.`)
   })
 })
+
+describe('aishell-brand — the renamed registration function', () => {
+  it('keeps the deprecated alias reachable from the package entry', async () => {
+    // The alias only honours the compatibility it promises if an importer can
+    // actually reach it: the entry is what `lib/index.js` exports, and a
+    // binding that no entry re-exports is removed by the bundler and absent
+    // from `lib/types/index.d.ts`. Asserting identity here pins both halves —
+    // the export exists and it is the same function, so an old import still
+    // registers the section.
+    const entry = await import('../src/index.ts')
+    // Both halves asserted: identity alone passes when both are `undefined`,
+    // which is exactly the tree-shaken state this test exists to rule out.
+    expect(typeof entry.registerAIShellPrompt).toBe('function')
+    expect(entry.registerDeploymentPrompt).toBe(entry.registerAIShellPrompt)
+  })
+})

@@ -397,11 +397,11 @@ export function issuableBy(
   connectors: readonly ConnectorRow[],
 ): boolean {
   if (resource.protocol !== undefined) return false
-  // **The enrollment says which kind it mints for, and this asks that.** The
-  // question this used to answer was "some connector in the install declares
-  // `issued`", which is a fact about the install and not about the row — so every
-  // resource without a protocol got the control, and a Kubernetes pod offered one
-  // that could only answer "this account issues a credential for a cluster, and a
+  // **The enrollment says which kind it mints for, and this asks that match.**
+  // The row is what the control acts on: that some connector in the install
+  // declares `issued` says nothing about whether it produces a credential this
+  // resource can use, and offering it anyway gives a Kubernetes pod a control
+  // whose only answer is "this account issues a credential for a cluster, and a
   // pod is not one of those".
   return connectors.some(candidate =>
     (candidate.roles === undefined || candidate.roles.includes('transport'))

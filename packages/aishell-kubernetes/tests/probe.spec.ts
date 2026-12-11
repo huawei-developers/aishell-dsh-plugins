@@ -1,17 +1,17 @@
 /**
  * The Kubernetes probe: what a stored kubeconfig is worth.
  *
- * ## The defect this replaces
+ * ## The defect this pins
  *
- * The connector declared no `probe`, so a cluster's credential was `unverified`
- * for the life of the target — the badge said "nothing has checked this" and no
- * press could change that. Every row carried it, which is the failure the
- * panel's own comment names: a row that says something on every line teaches the
- * eye to skip the line.
+ * A connector that declares no `probe` shows `unverified` on its cluster for the
+ * life of the target: the badge says nothing has checked it and no press can
+ * change that. Every row carries it, which is the failure the panel's own
+ * comment names — a row that says something on every line teaches the eye to
+ * skip the line.
  *
  * ## What is asserted
  *
- * The three outcomes a probe can produce, from the one read it makes:
+ * Which answer becomes which outcome, from the one read a probe makes:
  *
  *   - **verified** when the cluster answers, carrying the cluster's own name;
  *   - **rejected** when it answers 401 or 403 — the credential was asked for and

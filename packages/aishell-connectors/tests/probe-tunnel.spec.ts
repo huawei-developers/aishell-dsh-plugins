@@ -11,9 +11,8 @@
  * the badge stays on "checking" for as long as the person waits.
  *
  * **The framework owns the route, so the framework walks it.** A connector that
- * rebuilt the bastion hop itself would be re-implementing the walk, and the
- * three places it could get that wrong are the credential, the address and the
- * unwind.
+ * rebuilt the bastion hop itself would be re-implementing the walk, with the
+ * credential, the address and the unwind each a chance to get it wrong.
  *
  * ## What is asserted
  *

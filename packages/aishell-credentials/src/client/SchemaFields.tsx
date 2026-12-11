@@ -622,15 +622,14 @@ const S = {
   /**
    * A content-width control, right-aligned in the card's action row.
    *
-   * **Not `flex: 1`.** The card fills the composer's width, so two buttons with
-   * equal flex shared the whole of it and each ended up about 200px wide for a
-   * four-letter label — the one thing in this card that did not look like the
-   * rest of the product, whose dialogs put their actions at the trailing edge at
-   * their own size (`Modal`'s footer: `justify-content: flex-end`).
+   * **Never `flex: 1`.** The card fills the composer's width, so two buttons
+   * that shared it would each end up about 200px wide for a four-letter label,
+   * and the card would be the one surface that does not look like the rest of
+   * the product — whose dialogs put their actions at the trailing edge at their
+   * own size (`Modal`'s footer: `justify-content: flex-end`).
    *
    * `min-width` keeps the label change (`Save` → `Saving…`) from resizing the
-   * control under the pointer, which is the property the old comment wanted and
-   * did not need `flex: 1` to get.
+   * control under the pointer, and does it without stretching a short word.
    */
   button: (disabled: boolean, kind: 'primary' | 'secondary' = 'secondary'): React.CSSProperties => ({
     flex: 'none',

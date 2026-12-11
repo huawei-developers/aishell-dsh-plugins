@@ -5,8 +5,9 @@
  *
  * One tool whose arguments change by kind would change the model's request prefix
  * on every configuration change, and a tool that grows with the number of targets
- * would do the same for every target added. So the surface is stable: two
- * questions — what exists, how to reach it — asked of a named target.
+ * would do the same for every target added. So the surface is stable: every
+ * question — what exists, how to reach it, what to run on it — is asked as a
+ * named target's own.
  *
  * ## Why a refusal is an error and not a value
  *
@@ -123,8 +124,8 @@ export interface ToolDeps {
   /**
    * The Agent that initiated the current tool call, when `exec.agent` is absent.
    *
-   * **The host gives two ways to name the caller's conversation, and one of them
-   * can be empty.** `exec.agent` is whatever the dispatcher passed; dsh's own
+   * **The host names the caller's conversation in more than one way, and one of
+   * them can be empty.** `exec.agent` is whatever the dispatcher passed; dsh's own
    * `dsh-tool-goal` reads `ctx.agents.currentInitiator()` in the same places,
    * because a turn runs inside the initiator boundary (`agent-loop` wraps
    * `kick()` in `withInitiator`) and that lookup survives a dispatcher that
@@ -157,8 +158,8 @@ export interface ToolDeps {
  * What one approval card says.
  *
  * **One shape for every change**, because a person's decision needs the same
- * three things whichever door the change came through: a sentence saying what it
- * is about to do, a line saying where it lands, and the values themselves. A
+ * things whichever door the change came through: a sentence saying what it is
+ * about to do, a line saying where it lands, and the values themselves. A
  * target's write and a change to AI Shell's own registry are different in *who*
  * authorises them — the target's tier, or the person every time — and that is a
  * fact about the trigger, not about the card.
@@ -199,20 +200,21 @@ export interface ConfirmRequest {
 /**
  * What a person's answer came to.
  *
- * **Three outcomes, because two were one too few.** `true` is an approval and
- * `false` a decline; the absent answer used to mean both "no dialog is mounted"
- * and "the host refused the request", and the tool could only tell the model the
- * first — a sentence about a surface, standing in front of a malformed request.
- * `refused` carries the host's own reason so the two can be told apart.
+ * `true` is an approval and `false` a decline. The remaining answers are kept
+ * apart because they are different dead ends and the model's next move differs:
+ * `undefined` means no dialog was mounted to ask the person, and `refused` means
+ * the host turned the request down — carrying the host's own reason, so the
+ * model is told what was wrong with the call rather than that a surface was
+ * missing.
  */
 export type ConfirmAnswer = boolean | undefined | { readonly refused: string }
 
 /**
  * What the host hands a tool's `execute` beyond its arguments.
  *
- * Structural, and narrowed to the three members this file reads: the Agent
- * serving the conversation, the call's cancellation, and — for a background
- * operation — the job it reports through. Typing it here rather than importing
+ * Structural, and narrowed to what this file reads: the Agent serving the
+ * conversation, the call's cancellation, and — for a background operation — the
+ * job it reports through. Typing it here rather than importing
  * the host's `ToolRunContext` keeps this file's dependency on the host to what
  * it actually uses, the way `run`/`connect` are typed in `types.ts`.
  */
@@ -429,7 +431,7 @@ function summarizeArguments(args: unknown): unknown {
  * this is.
  *
  * @param target - the row being read.
- * @returns the two facts, or nothing when no credential is filed.
+ * @returns the credential's identity, or nothing when no credential is filed.
  */
 function describeIdentity(target: {
   readonly identity?: { readonly id: string; readonly name?: string }
@@ -1062,15 +1064,14 @@ export function registerTargetTools(ctx: Context, deps: ToolDeps): (() => void)[
     },
   })))
 
-
   disposers.push(ctx.tools.register(defineTool({
     name: 'aishell__targets_config',
     description:
       'Write one environment\u2019s own configuration \u2014 whatever the connector behind its kind needs to remember '
       + 'beyond a credential, such as where a deployment keeps its state. '
       + '**The keys are the ones in that target\u2019s `configFields` from `targets_list`**; a key the connector does '
-      + 'not declare is refused, so read the list rather than guessing a name. An unknown key used to be dropped '
-      + 'silently, which saved an empty config and left the setting unset. '
+      + 'not declare is refused rather than dropped, so an empty config never stands in for the setting that was '
+      + 'meant — read the list instead of guessing a name. '
       + 'A partial object replaces the whole config rather than merging into it. '
       + 'The person approves the change in the conversation before it happens.',
     parameters: {

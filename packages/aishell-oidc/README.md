@@ -22,7 +22,7 @@ asks the launch token any more.
   name: '@huaweidevtools/aishell-dsh-oidc'
   config:
     issuerUrl: https://login.aishell.openbuildlab.com   # the default
-    clientId: aishell
+    clientId: aishell-dsh
     scope: openid email profile
     endSessionOnSignOut: true
     sessionHours: 12
@@ -31,7 +31,7 @@ asks the launch token any more.
 | Field | Default | Meaning |
 |---|---|---|
 | `issuerUrl` | `https://login.aishell.openbuildlab.com` | The issuer's identifier. Every endpoint comes from its discovery document. |
-| `clientId` | `aishell` | The client registered with the issuer. |
+| `clientId` | `aishell-dsh` | The client registered with the issuer. Must match the `client_id` of the row registered there. |
 | `scope` | `openid email profile` | `openid` is added when the configured value omits it. |
 | `endSessionOnSignOut` | `true` | Send the browser to the issuer's end-session endpoint on sign-out, when it publishes one. |
 | `sessionHours` | `12` | How long one signed-in session lasts. |

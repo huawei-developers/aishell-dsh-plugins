@@ -34,7 +34,7 @@ const REDIRECT = 'https://aishell.example.test/aishell/oidc/callback'
 const SECRET = Buffer.alloc(32, 7)
 
 function pending(): PendingAuthorization {
-  return beginAuthorization(ENDPOINT, 'aishell', REDIRECT, 'openid email', () => 1_000)
+  return beginAuthorization(ENDPOINT, 'aishell-dsh', REDIRECT, 'openid email', () => 1_000)
 }
 
 describe('an authorization request', () => {
@@ -43,7 +43,7 @@ describe('an authorization request', () => {
     const url = new URL(started.authorizeUrl)
     expect(url.origin + url.pathname).toBe(ENDPOINT)
     expect(url.searchParams.get('response_type')).toBe('code')
-    expect(url.searchParams.get('client_id')).toBe('aishell')
+    expect(url.searchParams.get('client_id')).toBe('aishell-dsh')
     expect(url.searchParams.get('redirect_uri')).toBe(REDIRECT)
     expect(url.searchParams.get('state')).toBe(started.state)
     expect(url.searchParams.get('nonce')).toBe(started.nonce)
@@ -52,12 +52,12 @@ describe('an authorization request', () => {
   })
 
   it('adds openid when the configured scope omits it', () => {
-    const started = beginAuthorization(ENDPOINT, 'aishell', REDIRECT, 'email profile')
+    const started = beginAuthorization(ENDPOINT, 'aishell-dsh', REDIRECT, 'email profile')
     expect(new URL(started.authorizeUrl).searchParams.get('scope')).toBe('openid email profile')
   })
 
   it('does not repeat openid when the scope already names it', () => {
-    const started = beginAuthorization(ENDPOINT, 'aishell', REDIRECT, 'openid email')
+    const started = beginAuthorization(ENDPOINT, 'aishell-dsh', REDIRECT, 'openid email')
     expect(new URL(started.authorizeUrl).searchParams.get('scope')).toBe('openid email')
   })
 

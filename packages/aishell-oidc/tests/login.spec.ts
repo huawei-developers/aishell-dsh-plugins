@@ -84,7 +84,7 @@ async function mount(overrides: { readonly sessionHours?: number } = {}): Promis
   } as never)
   await apply(ctx, {
     issuerUrl: ISSUER,
-    clientId: 'aishell',
+    clientId: 'aishell-dsh',
     scope: 'openid email profile',
     endSessionOnSignOut: true,
     sessionHours: overrides.sessionHours ?? 12,

@@ -26,7 +26,7 @@ const other = generateKeyPairSync('rsa', { modulusLength: 2048 })
 
 const KID = 'test-key'
 const ISSUER = 'https://login.example.test'
-const CLIENT = 'aishell'
+const CLIENT = 'aishell-dsh'
 const NONCE = 'nonce-abcdef'
 
 /** The issuer's JWKS as it would be published. */

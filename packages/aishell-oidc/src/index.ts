@@ -103,7 +103,7 @@ export interface Config {
 
 export const Config = z.object({
   issuerUrl: z.string().default(DEFAULT_ISSUER_URL).volatile(),
-  clientId: z.string().default('aishell').volatile(),
+  clientId: z.string().default('aishell-dsh').volatile(),
   scope: z.string().default('openid email profile').volatile(),
   endSessionOnSignOut: z.boolean().default(true).volatile(),
   sessionHours: z.number().step(1).min(1).max(168).default(12).volatile(),

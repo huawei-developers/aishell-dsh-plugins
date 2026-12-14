@@ -1,6 +1,6 @@
 {
   "name": "@huaweidevtools/aishell-dsh-brand",
-  "description": "AI Shell brand reskin for DSH web — replaces sidebar and hero brand marks with AI Shell SVG",
+  "description": "AI Shell brand reskin for DSH web \u2014 replaces sidebar and hero brand marks with AI Shell SVG",
   "version": "0.0.40",
   "publishConfig": {
     "access": "public"
@@ -45,17 +45,17 @@
   },
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
     "@types/react": "~18.3.1",
     "@types/react-dom": "~18.3.1",
     "react": "^18.2.0",

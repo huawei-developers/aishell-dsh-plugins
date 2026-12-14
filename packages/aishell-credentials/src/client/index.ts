@@ -107,11 +107,11 @@ export function apply(ctx: ClientContext): void {
   const visibility = createCredentialFormVisibility({
     publish: (interaction) => publishCredentialForm(interaction, () => Promise.resolve()),
     // Read back from the framework rather than trusting the machine's own
-    // record, which only an explicit `close()` clears. `sessionStatus` is the
-    // live fact — the highest-precedence interaction actually in front of each
-    // conversation's composer.
+    // record, which only an explicit `close()` clears. `pendingInteractions`
+    // is the live fact — the highest-precedence interaction actually in front
+    // of each conversation's composer.
     isStillPending: (interaction) =>
-      ctx.uiSession.sessionStatus.getSnapshot().get(interaction.sessionId as SessionId)?.pendingInteraction
+      ctx.uiSession.pendingInteractions.getSnapshot().get(interaction.sessionId as SessionId)
       === interaction,
   })
 

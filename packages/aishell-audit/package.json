@@ -1,6 +1,6 @@
 {
   "name": "@huaweidevtools/aishell-dsh-audit",
-  "description": "Audit trail service for aishell DSH plugins — records non-conversational actions (permission grants, account changes) to the Host log",
+  "description": "Audit trail service for aishell DSH plugins \u2014 records non-conversational actions (permission grants, account changes) to the Host log",
   "version": "0.0.40",
   "publishConfig": {
     "access": "public"
@@ -35,10 +35,10 @@
   ],
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0"
+    "@deepseek-ai/cordis": "^4.2.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis": "^4.2.0",
     "@types/node": "^22.10.0",
     "tsdown": "^0.10.0",
     "typescript": "^5.7.0"

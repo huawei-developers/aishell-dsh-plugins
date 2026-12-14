@@ -17,7 +17,7 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-base": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-base": "0.3.0-rc.1"
   },
   "files": [
     "cordis.patch.yml",
@@ -41,7 +41,8 @@
     "@huaweidevtools/aishell-dsh-deeplink": "workspace:*",
     "@huaweidevtools/aishell-dsh-share": "workspace:*",
     "@huaweidevtools/aishell-dsh-qr": "workspace:*",
-    "@huaweidevtools/aishell-dsh-audit": "workspace:*"
+    "@huaweidevtools/aishell-dsh-audit": "workspace:*",
+    "@huaweidevtools/aishell-dsh-oidc": "workspace:*"
   },
   "scripts": {
     "prepublishOnly": "node ../../scripts/check-packages.mjs --prepublish --only aishell-base"

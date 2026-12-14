@@ -105,7 +105,16 @@ describe('the documentation pointer', () => {
     const { SystemPrompt } = await import('@deepseek-ai/dsh-system-prompt')
     const cordis = await import('@deepseek-ai/cordis')
 
+    // A projection registry stub, not the real one: `SystemPrompt` requires
+    // `sessionProjections` only to register its admission fold, and reading an
+    // actual section order needs no fold to run. Stand up the real registry and
+    // the mount drags in `sessionData`, whose concrete providers pull the whole
+    // persistence stack into a test about ordering.
     const app = new cordis.Context()
+    app.provide('sessionProjections', {
+      register: () => ({ release: () => {} }),
+      viewOf: () => undefined,
+    } as never)
     await app.plugin(SystemPrompt, { personaPrefix: 'PERSONA', personaSuffix: 'SUFFIX' })
     app.systemPrompt.section({ name: 'probe:plan-policy', order: 500, text: 'PLAN' })
     app.systemPrompt.section({ name: 'probe:tool-bash', order: 1000, text: 'BASH' })
@@ -154,11 +163,13 @@ describe('the documentation pointer', () => {
     const rendered = renderPrompt({
       sections: [{
         name: section?.name ?? '',
+        order: section?.order ?? 0,
         text: section?.text as string,
         ...(section?.interpolate === undefined ? {} : { interpolate: section.interpolate }),
       }],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })
     expect(rendered).toBe(DOCS_POINTER)
@@ -173,17 +184,19 @@ describe('the documentation pointer', () => {
 
     const braced = `${DOCS_POINTER}\n\nSet it in ${'{{'}config}} as an example.`
     expect(() => renderPrompt({
-      sections: [{ name: section?.name ?? '', text: braced, interpolate: section?.interpolate ?? true }],
+      sections: [{ name: section?.name ?? '', order: 0, text: braced, interpolate: section?.interpolate ?? true }],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })).not.toThrow()
 
     // The same text with the flag dropped is exactly the failure above.
     expect(() => renderPrompt({
-      sections: [{ name: 'probe', text: braced, interpolate: true }],
+      sections: [{ name: 'probe', order: 0, text: braced, interpolate: true }],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })).toThrow(/prompt variable/u)
   })

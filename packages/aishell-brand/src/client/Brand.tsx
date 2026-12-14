@@ -203,13 +203,15 @@ export function AishellBrandName() {
 }
 
 /**
- * Render the AI Shell mark for the blank-session hero. Inherits the host's
- * className for surrounding mark geometry (e.g. centering).
+ * Render the AI Shell mark for the blank-session hero.
+ *
+ * The host supplies only the square edge; the mark owns the rest of its own
+ * geometry, so there is no surrounding class name to inherit.
  */
-export function AishellHeroBrandMark({ size, className }: HeroBrandMarkOwnerProps) {
+export function AishellHeroBrandMark({ size }: HeroBrandMarkOwnerProps) {
   return (
     <span
-      className={`${styles.mark} ${className ?? ''}`.trim()}
+      className={styles.mark}
       style={{ width: size, height: size }}
       role="img"
       aria-label="AI Shell"

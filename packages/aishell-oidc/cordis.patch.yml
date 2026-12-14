@@ -1,0 +1,11 @@
+# aishell-oidc bundle patch: replaces the browser login with an identity provider.
+# Install standalone: `dsh plugin --profile <name> add @huaweidevtools/aishell-dsh-oidc`
+#
+# One host-only row. It registers a verifier in `connection.authentication`, so a
+# browser holding this plugin's session cookie is admitted as the person the
+# issuer vouched for; a request without one falls through to whatever provider
+# is mounted next. It also puts the sign-in, callback and sign-out routes on the
+# web server.
+- insert:
+    - id: aishell-oidc
+      name: '@huaweidevtools/aishell-dsh-oidc'

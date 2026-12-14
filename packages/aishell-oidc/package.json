@@ -1,0 +1,54 @@
+{
+  "name": "@huaweidevtools/aishell-dsh-oidc",
+  "description": "OpenID Connect login for AI Shell \u2014 replaces the launch-token browser authentication with the identity provider's own",
+  "version": "0.0.40",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huawei-developers/aishell-dsh-plugins.git",
+    "directory": "packages/aishell-oidc"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build:bundle": "tsdown",
+    "prepublishOnly": "node ../../scripts/check-packages.mjs --prepublish --only aishell-oidc"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "cordis.patch.yml"
+  ],
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "@huaweidevtools/aishell-dsh-credentials-store": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "@huaweidevtools/aishell-dsh-credentials-store": "workspace:*",
+    "@types/node": "^22.10.0",
+    "tsdown": "^0.10.0",
+    "typescript": "^5.7.0"
+  }
+}

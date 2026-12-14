@@ -124,7 +124,15 @@ describe('prepareRequestImages', () => {
       maxPixels: 1_000_000,
       maxBytes: 512,
     })
-    expect(reads[0]!.target).toEqual({ width: 2000, height: 500, maxBytes: 512 })
+    // The budget is the preferred encoded-byte *target*, which only steers the
+    // encoder; the ceiling beside it is the attachment service's own and does
+    // not come from this route.
+    expect(reads[0]!.target).toEqual({
+      width: 2000,
+      height: 500,
+      maxImageBytes: 32 * 1024 * 1024,
+      imageTargetBytes: 512,
+    })
   })
 
   it('skips offloaded occurrences, whose bytes are never sent', async () => {

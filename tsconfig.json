@@ -18,6 +18,9 @@
       "path": "./packages/aishell-qr"
     },
     {
+      "path": "./packages/aishell-oidc"
+    },
+    {
       "path": "./packages/aishell-audit"
     },
     {

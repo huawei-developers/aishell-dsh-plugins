@@ -85,6 +85,11 @@
     - id: aishell-audit
       name: '@huaweidevtools/aishell-dsh-audit'
 
+# from ../aishell-oidc
+- insert:
+    - id: aishell-oidc
+      name: '@huaweidevtools/aishell-dsh-oidc'
+
 # overridden upstream rows (id-targeted; this layer applies after the official bundles)
 - id: agent-default-model
   config: { provider: aishell, model: trial }

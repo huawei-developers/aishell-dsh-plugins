@@ -37,7 +37,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // Type-only: `MessageId` is a branded string declared by the LLM package, and
 // the slot contract takes it from there.
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 
 import { ACTION_CLASS, ACTION_ICON_CLASS } from './styles.ts'
 

@@ -110,7 +110,16 @@ describe('aishell-brand — the identity section', () => {
     const { SystemPrompt } = await import('@deepseek-ai/dsh-system-prompt')
     const cordis = await import('@deepseek-ai/cordis')
 
+    // A projection registry stub, not the real one: `SystemPrompt` requires
+    // `sessionProjections` only to register its admission fold, and reading an
+    // actual section order needs no fold to run. Stand up the real registry and
+    // the mount drags in `sessionData`, whose concrete providers pull the whole
+    // persistence stack into a test about ordering.
     const app = new cordis.Context()
+    app.provide('sessionProjections', {
+      register: () => ({ release: () => {} }),
+      viewOf: () => undefined,
+    } as never)
     await app.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PERSONA', personaSuffix: 'SUFFIX' })
     app.systemPrompt.section({ name: 'probe:plan-policy', order: 500, text: 'PLAN' })
 
@@ -155,12 +164,14 @@ describe('aishell-brand — the identity section', () => {
       sections: [
         {
           name: section?.name ?? '',
+          order: section?.order ?? 0,
           text: section?.text as string,
           ...(section?.interpolate === undefined ? {} : { interpolate: section.interpolate }),
         },
       ],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })
     expect(rendered).toBe(IDENTITY_PROMPT)
@@ -175,11 +186,13 @@ describe('aishell-brand — the identity section', () => {
     const rendered = renderPrompt({
       sections: sections.map(section => ({
         name: section.name,
+        order: section.order,
         text: section.text as string,
         ...(section.interpolate === undefined ? {} : { interpolate: section.interpolate }),
       })),
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })
     expect(rendered).toContain(IDENTITY_PROMPT)
@@ -202,17 +215,19 @@ describe('aishell-brand — the identity section', () => {
     // variable name. A lone brace would pass even with the scan on.
     const braceText = `${IDENTITY_PROMPT}\n\nSet it in ${'{{'}config}} as an example.`
     expect(() => renderPrompt({
-      sections: [{ name: section?.name ?? '', text: braceText, interpolate: section?.interpolate ?? true }],
+      sections: [{ name: section?.name ?? '', order: 0, text: braceText, interpolate: section?.interpolate ?? true }],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })).not.toThrow()
 
     // And the same text with the flag dropped is exactly the throw above.
     expect(() => renderPrompt({
-      sections: [{ name: 'probe', text: braceText, interpolate: true }],
+      sections: [{ name: 'probe', order: 0, text: braceText, interpolate: true }],
       contexts: [],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })).toThrow(/prompt variable/)
   })

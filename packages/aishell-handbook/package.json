@@ -1,6 +1,6 @@
 {
   "name": "@huaweidevtools/aishell-dsh-handbook",
-  "description": "Tells LLM how AI Shell works — where feedback goes, what the read-only switch means, how to extend the harness",
+  "description": "Tells LLM how AI Shell works \u2014 where feedback goes, what the read-only switch means, how to extend the harness",
   "version": "0.0.40",
   "publishConfig": {
     "access": "public"
@@ -30,12 +30,12 @@
   ],
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
     "tsdown": "^0.10.0",
     "typescript": "^5.7.0"
   },

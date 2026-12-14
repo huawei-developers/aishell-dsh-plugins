@@ -43,9 +43,18 @@ export type RequestImages = ReadonlyMap<ImageKey, RequestImageAttachment>
 export interface ImageRequestBudget {
   /** Positive width-times-height cap one request image is projected into. */
   readonly maxPixels: number
-  /** Encoded-byte target per request image; the smallest ladder output wins when none fits. */
+  /** Preferred encoded-byte target per request image; the smallest ladder output wins when none fits. */
   readonly maxBytes: number
 }
+
+/**
+ * The attachment service's hard per-image ceiling, which is the harness's own
+ * and not this route's to choose: a request version above it is never
+ * produced, whatever target the adapter asks for. Passed explicitly because
+ * the target and the ceiling are separate fields — the target only steers the
+ * encoder, and exceeding it does not reduce resolution.
+ */
+const HARNESS_MAX_IMAGE_BYTES = 32 * 1024 * 1024
 
 /**
  * Execution-world path resolver, re-exported under this module's vocabulary.
@@ -120,7 +129,11 @@ export async function prepareRequestImages(
   const ordered = [...refs.values()]
   const versions = await Promise.all(ordered.map(ref => attachments.readImageRequest(
     ref,
-    { ...requestImageDimensions(ref.width, ref.height, budget.maxPixels), maxBytes: budget.maxBytes },
+    {
+      ...requestImageDimensions(ref.width, ref.height, budget.maxPixels),
+      maxImageBytes: HARNESS_MAX_IMAGE_BYTES,
+      imageTargetBytes: budget.maxBytes,
+    },
     signal,
   )))
   return new Map(ordered.map((ref, index) => [ref.attachmentId, versions[index]!]))

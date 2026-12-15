@@ -521,8 +521,9 @@ const TARGET_OPS: readonly OpSpec[] = [
     name: 'inventory',
     description:
       'What this account already owns, across every service and region. With no arguments it answers a summary: '
-      + 'how many resources exist per provider, per type, per region — the cheap first question before anything '
-      + 'is listed. `types: true` answers the provider and resource-type names the inventory knows, which is what '
+      + 'how many resources exist per provider, per type, per region — the cheap first question about resources, '
+      + 'before anything is listed. It says nothing about balances, bills or spending, which live in BSS. '
+      + '`types: true` answers the provider and resource-type names the inventory knows, which is what '
       + 'a filtered listing needs. Any filter — or `detail: true` — lists the resources themselves, one page at a '
       + 'time; pass a page\'s `nextMarker` back as `marker` for the next. Filters are `region` and `name`; the '
       + 'service ignores a provider filter and rejects a type filter.',

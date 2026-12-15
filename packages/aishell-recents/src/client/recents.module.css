@@ -1,99 +1,155 @@
+/**
+ * The block's styles, in the sidebar's own metrics.
+ *
+ * Every number here is the one the sidebar's `Rows.module.css` uses for a
+ * session row: a 32px row, a 16px leading slot, a 14px/20px title, the
+ * `--dsw-radius-md` corner, and the hover/selected background the rows already
+ * share. The sidebar sets `font-size: 14px` on its root and this block lives
+ * inside it, so the row inherits the same text unless a rule says otherwise —
+ * a block that drew 12px titles read as a different list bolted into the same
+ * column.
+ *
+ * The metrics arrive as custom properties (`--dsh-sidebar-*`), which is why the
+ * paddings are `calc` rather than literals: they are the sidebar's to change.
+ */
+
 .root {
   display: flex;
   flex-direction: column;
-  margin: 2px 8px 6px;
   min-width: 0;
-  color: var(--dsw-alias-label-primary, #1a1a1a);
+  color: var(--dsw-alias-label-primary);
 }
 
 .header {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  height: 36px;
+  padding-left: var(--dsh-sidebar-row-padding);
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-tertiary);
+  flex: none;
+  justify-content: flex-end;
+  overflow: hidden;
 }
 
 .headerButton {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 4px;
+  gap: var(--dsh-sidebar-label-gap);
   min-width: 0;
-  padding: 4px 6px;
+  height: 100%;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 
-.headerButton:hover,
 .headerButton:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+  border-radius: var(--dsw-radius-sm);
 }
 
-.headerButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, #3589ff);
-  outline-offset: -1px;
+/* A 16px slot, the width every leading icon in the sidebar occupies. */
+.slot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/*
+ * Folder and triangle share the slot, and only one is ever drawn: the folder is
+ * the resting face, the triangle the disclosure affordance that appears under
+ * the pointer. This is the sidebar's own rule for its workspace rows
+ * (`Rows.module.css`), and matching it is what makes the two headers read as
+ * the same kind of control.
+ */
+.folder {
+  display: inline-flex;
 }
 
 .chevron {
-  flex: none;
-  width: 10px;
-  font-size: 10px;
-  color: var(--dsw-alias-label-tertiary, #777);
+  display: none;
+  transition: transform 0.15s var(--ds-ease-in-out);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+@media (hover: hover) {
+  .headerButton:hover .folder {
+    display: none;
+  }
+
+  .headerButton:hover .chevron {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }
 
 .title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 20px;
 }
 
 .count {
   flex: none;
-  color: var(--dsw-alias-label-quaternary, #999);
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .headerActions {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 1px;
+  gap: 4px;
 }
 
+/* The sidebar's own section-header button: 28px, no radius, no hover fill. */
 .iconButton {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-label-secondary, #555);
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 14px;
   line-height: 1;
   cursor: pointer;
 }
 
-.iconButton:hover,
 .iconButton:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12));
-  color: var(--dsw-alias-label-primary, #1a1a1a);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
-.iconButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, #3589ff);
-  outline-offset: -1px;
+@media (hover: hover) {
+  .iconButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .filters {
@@ -102,16 +158,17 @@
   gap: 6px;
   padding: 6px;
   margin: 2px 0 4px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-secondary, rgba(127, 127, 127, 0.06));
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .filterLabel {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
-  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .filterLabel > span {
@@ -124,23 +181,23 @@
   min-width: 0;
   height: 24px;
   padding: 0 4px;
-  border: 1px solid var(--dsw-alias-border-secondary, rgba(127, 127, 127, 0.24));
-  border-radius: 5px;
-  background: var(--dsw-alias-bg-primary, transparent);
-  color: var(--dsw-alias-label-primary, #1a1a1a);
+  border: 1px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .resetButton {
   align-self: flex-start;
   padding: 2px 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-brand-primary, #3589ff);
+  color: var(--dsw-alias-state-business-primary);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -152,7 +209,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   max-height: 42vh;
   margin: 0;
   padding: 0;
@@ -162,41 +219,57 @@
 }
 
 .list:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, #3589ff);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-md);
 }
 
+/*
+ * A session row, with the sidebar's metrics. The height is a minimum rather
+ * than a fixed 32px because this list carries a second line the sidebar's rows
+ * do not: the owning Workspace, which is the fact a cross-workspace list owes
+ * a reader. A row that clipped it would be worse than a slightly taller one.
+ */
 .item {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--dsh-sidebar-label-gap);
+  box-sizing: border-box;
+  min-height: 32px;
   min-width: 0;
-  padding: 5px 6px;
-  border-radius: 6px;
+  padding-block: 4px;
+  padding-inline: 8px;
+  padding-inline-start: calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+  border-radius: var(--dsw-radius-md);
+  border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
+  background-clip: padding-box;
+  color: var(--dsw-alias-label-primary);
   cursor: pointer;
   user-select: none;
 }
 
+/*
+ * Selected is a background, not a marker. The sidebar's tree signals the
+ * current row with `--dsw-alias-interactive-bg-hover` alone; a brand-coloured
+ * edge bar belongs to no surface in the shell and read as a second selection
+ * mechanism fighting the first.
+ */
 .item:hover,
 .itemActive {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12));
+  background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
-.itemActive {
-  box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary, #3589ff);
-}
-
-.itemArchived {
-  opacity: 0.65;
+.itemArchived .itemTitle,
+.itemArchived .itemMeta {
+  color: var(--dsw-alias-label-caption);
 }
 
 .itemMain {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -204,18 +277,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
+/* The owning Workspace, at the sidebar's meta size and colour. */
 .itemMeta {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: var(--dsw-alias-label-quaternary, #999);
-  font-size: 10px;
-  line-height: 13px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .workspaceTag {
@@ -224,22 +298,30 @@
   white-space: nowrap;
 }
 
+/*
+ * The trailing label: 10px/16px in the tertiary colour, flush to the row's
+ * right padding — the geometry the native row's `time` uses.
+ */
 .time {
   flex: none;
-  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 16px;
+  margin-inline-end: -1px;
 }
 
 .runningDot {
+  display: inline-block;
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--dsw-alias-brand-primary, #3589ff);
+  background: var(--dsw-alias-state-business-primary);
 }
 
 .empty {
-  padding: 8px 6px;
-  color: var(--dsw-alias-label-quaternary, #999);
-  font-size: 11px;
-  line-height: 16px;
+  padding: 8px var(--dsh-sidebar-row-padding);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 20px;
 }

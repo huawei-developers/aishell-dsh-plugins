@@ -1,6 +1,6 @@
 {
   "name": "@huaweidevtools/aishell-dsh-credentials-store",
-  "description": "Credential storage + SDK-HMAC-SHA256 signing for aishell DSH plugins",
+  "description": "Credential storage for aishell DSH plugins — one record behind an OS keyring, encrypted-file or memory backend",
   "version": "0.0.41",
   "publishConfig": {
     "access": "public"

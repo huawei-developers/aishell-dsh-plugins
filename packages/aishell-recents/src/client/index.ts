@@ -113,14 +113,13 @@ export function apply(ctx: ClientContext): void {
 }
 
 export { NS } from './locales.ts'
-export { DEFAULT_RECENTS_LIMIT, buildRecents, relativeTime } from './recents.ts'
+export { DEFAULT_RECENTS_LIMIT, buildRecents } from './recents.ts'
 export { RECENTS_STORAGE_KEY, loadRecentsState, saveRecentsState } from './persist.ts'
 export { createRecentsStore, type RecentsStore } from './store.ts'
 export { findRecentsAnchor, installRecentsMount, RECENTS_HOST_ATTR } from './mount.ts'
 export type {
   RecentsFilter,
   RecentsItem,
-  RecentsRelativeTime,
   RecentsSnapshot,
   RecentsUiState,
 } from './types.ts'

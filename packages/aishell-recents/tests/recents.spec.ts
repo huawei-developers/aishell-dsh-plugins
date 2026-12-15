@@ -1,10 +1,9 @@
 /**
- * Aggregation rules: cross-workspace ordering, archive visibility, filters,
- * and the relative-time buckets the issue fixes.
+ * Aggregation rules: cross-workspace ordering, archive visibility and filters.
  */
 
 import { describe, it, expect } from 'vitest'
-import { buildRecents, relativeTime, DEFAULT_RECENTS_LIMIT } from '../src/client/recents.ts'
+import { buildRecents, DEFAULT_RECENTS_LIMIT } from '../src/client/recents.ts'
 import type { RecentsFilter, RecentsSessionInput, RecentsWorkspaceInput } from '../src/client/types.ts'
 
 const NOW = 1_700_000_000_000
@@ -92,17 +91,3 @@ describe('buildRecents', () => {
   })
 })
 
-describe('relativeTime', () => {
-  it('uses the buckets the issue names', () => {
-    expect(relativeTime(NOW - 30_000, NOW)).toEqual({ kind: 'just-now' })
-    expect(relativeTime(NOW - 5 * MINUTE, NOW)).toEqual({ kind: 'minutes', value: 5 })
-    expect(relativeTime(NOW - 3 * HOUR, NOW)).toEqual({ kind: 'hours', value: 3 })
-    expect(relativeTime(NOW - 30 * HOUR, NOW)).toEqual({ kind: 'yesterday' })
-    expect(relativeTime(NOW - 3 * DAY, NOW)).toEqual({ kind: 'days', value: 3 })
-    expect(relativeTime(NOW - 10 * DAY, NOW)).toEqual({ kind: 'date', value: NOW - 10 * DAY })
-  })
-
-  it('never reports a future timestamp as negative', () => {
-    expect(relativeTime(NOW + HOUR, NOW)).toEqual({ kind: 'just-now' })
-  })
-})

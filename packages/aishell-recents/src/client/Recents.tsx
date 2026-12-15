@@ -16,9 +16,17 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  IconFolderCloseRegular,
+  IconFolderOpenRegular,
+  IconPlusOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconSlidersTwoOutlineRegular,
+  IconTriangleRightFillRegular,
+  relativeTime as compactRelativeTime,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 
-import type { RecentsItem, RecentsRelativeTime } from './types.ts'
-import { relativeTime } from './recents.ts'
+import type { RecentsItem } from './types.ts'
 import type { RecentsStore } from './store.ts'
 import type { RecentsArchivedFilter, RecentsRangeFilter } from './types.ts'
 import styles from './recents.module.css'
@@ -29,15 +37,31 @@ export interface RecentsProps {
   readonly t: TranslateNS<'aishell-recents'>
 }
 
-/** Format one relative time with the active language's words. */
-function formatWhen(t: TranslateNS<'aishell-recents'>, value: RecentsRelativeTime): string {
-  switch (value.kind) {
-    case 'just-now': return t('timeJustNow')
-    case 'minutes': return t('timeMinutes', { count: value.value })
-    case 'hours': return t('timeHours', { count: value.value })
-    case 'yesterday': return t('timeYesterday')
-    case 'days': return t('timeDays', { count: value.value })
-    case 'date': return new Date(value.value).toLocaleDateString()
+/**
+ * The compact trailing label the sidebar's own rows carry.
+ *
+ * Bucketing comes from the primitives' helper rather than from this plugin, so
+ * a Session dated here and the same Session dated in a workspace row say the
+ * same thing. The words stay here: a dictionary's texts have one owner.
+ *
+ * @param t - the dictionary-bound translate function.
+ * @param updatedAt - the Session's durable timestamp.
+ * @param now - the clock to measure against.
+ * @returns the label the row renders.
+ */
+function trailingLabel(
+  t: TranslateNS<'aishell-recents'>,
+  updatedAt: number,
+  now: number,
+): string {
+  const { unit, n } = compactRelativeTime(updatedAt, now)
+  switch (unit) {
+    case 'now': return t('timeNow')
+    case 'minutes': return t('timeMinutes', { count: n })
+    case 'hours': return t('timeHours', { count: n })
+    case 'days': return t('timeDays', { count: n })
+    case 'months': return t('timeMonths', { count: n })
+    case 'years': return t('timeYears', { count: n })
   }
 }
 
@@ -107,7 +131,25 @@ export function Recents({ store, t }: RecentsProps) {
           aria-label={snapshot.collapsed ? t('expand') : t('collapse')}
           onClick={() => { store.toggleCollapsed() }}
         >
-          <span className={styles.chevron} aria-hidden="true">{snapshot.collapsed ? '▸' : '▾'}</span>
+          {/* The leading slot carries the same two-state glyph the sidebar's
+              workspace rows do: a folder at rest, replaced by a disclosure
+              triangle on hover. A block header that only ever showed the
+              triangle claimed to be a tree node, which it is not — it is a
+              section that collapses, and the shell already has a way to draw
+              that. */}
+          <span className={styles.slot} aria-hidden="true">
+            <span className={styles.folder}>
+              {snapshot.collapsed
+                ? <IconFolderCloseRegular />
+                : <IconFolderOpenRegular />}
+            </span>
+            <IconTriangleRightFillRegular
+              className={[
+                styles.chevron,
+                snapshot.collapsed ? '' : styles.chevronOpen,
+              ].filter(Boolean).join(' ')}
+            />
+          </span>
           <span className={styles.title}>{t('title')}</span>
           <span className={styles.count}>{t('count', { count: items.length })}</span>
         </button>
@@ -120,7 +162,7 @@ export function Recents({ store, t }: RecentsProps) {
               aria-expanded={filterOpen}
               onClick={() => { setFilterOpen(open => !open) }}
             >
-              ⚲
+              <IconSlidersTwoOutlineRegular size={14} />
             </button>
             {snapshot.canStartSession && (
               <button
@@ -129,7 +171,7 @@ export function Recents({ store, t }: RecentsProps) {
                 aria-label={t('newSession')}
                 onClick={() => { store.newSession() }}
               >
-                +
+                <IconPlusOutlineRegular size={14} />
               </button>
             )}
             <button
@@ -138,7 +180,7 @@ export function Recents({ store, t }: RecentsProps) {
               aria-label={t('refresh')}
               onClick={() => { store.refresh() }}
             >
-              ↻
+              <IconRefreshOutlineRegular size={14} />
             </button>
           </div>
         )}
@@ -223,14 +265,22 @@ export function Recents({ store, t }: RecentsProps) {
                   onMouseEnter={() => { setActiveIndex(index) }}
                   onClick={() => { activate(index) }}
                 >
+                  {/* The row is the sidebar's own session row: a leading
+                      status slot, the title, then the trailing time that
+                      yields to the running marker. Recents adds the owning
+                      Workspace under the title, which is the one fact a
+                      cross-workspace list carries that a workspace row
+                      cannot — the sidebar already knows which group it drew. */}
+                  <span className={styles.slot} aria-hidden="true">
+                    {item.running && <span className={styles.runningDot} />}
+                  </span>
                   <span className={styles.itemMain}>
                     <span className={styles.itemTitle} title={item.title}>{item.title}</span>
                     <span className={styles.itemMeta}>
                       <span className={styles.workspaceTag}>{workspaceLabel(item)}</span>
-                      <span className={styles.time}>{formatWhen(t, relativeTime(item.updatedAt, now))}</span>
                     </span>
                   </span>
-                  {item.running && <span className={styles.runningDot} aria-hidden="true" />}
+                  <span className={styles.time}>{trailingLabel(t, item.updatedAt, now)}</span>
                 </li>
               ))}
             </ul>

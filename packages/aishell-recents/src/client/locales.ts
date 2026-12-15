@@ -31,11 +31,12 @@ export const zh = {
   'refresh': '刷新会话列表',
   'newSession': '新建会话',
   'reset': '重置筛选',
-  'timeJustNow': '刚刚',
-  'timeMinutes': '{count} 分钟前',
-  'timeHours': '{count} 小时前',
-  'timeYesterday': '昨天',
-  'timeDays': '{count} 天前',
+  'timeNow': '刚刚',
+  'timeMinutes': '{count} 分钟',
+  'timeHours': '{count} 小时',
+  'timeDays': '{count} 天',
+  'timeMonths': '{count} 个月',
+  'timeYears': '{count} 年',
 } as const
 
 export const en = {
@@ -60,11 +61,12 @@ export const en = {
   'refresh': 'Refresh session list',
   'newSession': 'New session',
   'reset': 'Reset filters',
-  'timeJustNow': 'Just now',
-  'timeMinutes': '{count} min ago',
-  'timeHours': '{count} h ago',
-  'timeYesterday': 'Yesterday',
-  'timeDays': '{count} days ago',
+  'timeNow': 'now',
+  'timeMinutes': '{count}min',
+  'timeHours': '{count}h',
+  'timeDays': '{count}d',
+  'timeMonths': '{count}mo',
+  'timeYears': '{count}y',
 } as const
 
 export type RecentsLocaleKey = keyof typeof zh

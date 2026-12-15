@@ -123,7 +123,7 @@ ${RECHARGE_URL}
 
 **Show it as a QR code, with the URL underneath as selectable text.** A code can be scanned from another device; the URL is what remains readable when it cannot be.
 
-Two facts decide whether the account can recharge at all, and both live in the billing documentation — <${BILLING_INDEX_URL}>, entry 账户充值: the account must be real-name verified first, and the payment channels depend on the contracting entity. Read that entry rather than answering from memory.`
+Two facts decide whether the account can recharge at all, and both are stated in the billing index itself — <${BILLING_INDEX_URL}>, entry 账户充值: the account must be real-name verified first, and the payment channels depend on the contracting entity. **The index line is the answer.** Open that entry only when the question goes past those two facts — which channel applies to this contracting entity, or what verification a particular account still needs.`
 
 /** The section naming deployment on Huawei Cloud. */
 export const DEPLOYMENT_SECTION_NAME = 'aishell:huaweicloud-deployment'
@@ -154,7 +154,11 @@ const DEPLOYMENT = `Deploying on Huawei Cloud.
 /** What looking after an account that already runs something takes. */
 const OPERATIONS = `Operating a Huawei Cloud account.
 
-**Start from what exists, and start cheap.** The account's own inventory answers every service and every region in one request; a per-service listing answers one region in detail and is also what makes those resources nameable. Reading is always available, including in an account left read-only, and it is usually enough to find the answer.
+**Start from what exists.** For a question about resources — what runs somewhere, what a change would touch — the account's own inventory answers every service and every region in one request, and it is the cheap first question; a per-service listing answers one region in detail and is also what makes those resources nameable. Reading is always available, including in an account left read-only, and it is usually enough to find the answer.
+
+**A question about money is not a resource question, and the inventory cannot answer it.** Balance, bills and transactions are BSS, not a resource listing: the inventory will come back with services and regions that say nothing about what the account owes or has paid, which reads as an answer and is not one. Go to BSS directly for anything about balances, charges or spending.
+
+**Read the milestones, not the ledger.** A transaction list is tens of kilobytes of detail per page, and almost all of it is hourly usage rows. What compresses it is the record's type, not its amount or its running balance: filter to the types that move money — recharge, order deduction, refund, freeze — and leave the usage rows out. Asking for "the rows where the balance changed" selects nothing, because every row carries a balance and every row changes it. Passing 'fields' is the same discipline applied to the request itself — ask for the shape of the answer, not the raw feed.
 
 **A resource that cannot be reached is usually a question about the network.** Before changing anything, read: the account's VPCs, their subnets, their route tables and their security groups each answer over the API, and a route table tells you whether two networks can see each other at all. The inventory does not model this; the VPC API does.
 

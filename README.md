@@ -1,6 +1,6 @@
 # aishell-dsh-plugins
 
-DSH (DeepSeek Harness) plugin packages for Huawei Cloud AI Shell.
+DSH (DeepSeek Harness) plugin packages for AI Shell.
 
 ## What is this
 

@@ -18,6 +18,16 @@
  * and a `$ref` is resolved against whichever shared parameter list the document
  * uses, because the catalogue emits both dialects.
  *
+ * ## What the cut keeps, and why the line is drawn there
+ *
+ * A description is prose about what a field is; a constraint is what the
+ * service will accept. The first is usually restated by the field's own name,
+ * so dropping it costs little and saves most of the document's weight. The
+ * second cannot be inferred from anything — an enum spells values nobody can
+ * guess, and a date format is a 400 that names the field and not the format.
+ * So descriptions are shortened but never emptied, and the one constraint kept
+ * beside them is the enum: see {@link enumOf}.
+ *
  * @module @huaweidevtools/aishell-dsh-huaweicloud/contract
  */
 
@@ -32,6 +42,17 @@ export interface ContractParam {
   readonly type: string
   readonly required: boolean
   readonly description: string
+  /**
+   * The values the document allows, when it names them.
+   *
+   * **An enum is the difference between one call and four.** A parameter
+   * documented only as `账户类型` accepts any string, so the only way to learn
+   * the spelling the service wants is to send one and read the rejection, and
+   * `BALANCE_TYPE_DEBIT` is not guessable. This is the one constraint kept out
+   * of the cut, because it is the one that cannot be derived from anything
+   * else in the document.
+   */
+  readonly enum?: readonly string[]
   /** Body parameters only: every field the body accepts, flattened. */
   readonly fields?: readonly BodyField[]
 }
@@ -44,6 +65,8 @@ export interface BodyField {
   /** Required *of the object that holds it*, not of the request. */
   readonly required: boolean
   readonly description: string
+  /** The values the document allows, when it names them. */
+  readonly enum?: readonly string[]
 }
 
 /** One operation of an API. */
@@ -70,15 +93,71 @@ export interface Contract {
   readonly operations: readonly ContractOperation[]
 }
 
-/** The first sentence of a description, which is the part a caller needs. */
+/**
+ * The part of a description a caller needs.
+ *
+ * ## Why the first line is not the right cut
+ *
+ * The catalogue's descriptions are documentation, and the part that says what a
+ * field accepts is often in a two-row table rather than the opening sentence:
+ *
+ * ```
+ * |参数名称:账户类型|
+ * |参数说明:账户类型。取值 BALANCE_TYPE_DEBIT …。查询跨度不能超过 1 年。|
+ * ```
+ *
+ * Taking the first line of that yields `|参数名称:账户类型|` — a label with the
+ * answer cut off, which is what a caller then has to learn by sending a request
+ * and reading a 400. So the `参数说明` row is preferred when the description is
+ * that shape, and the first sentence is the fallback for prose.
+ *
+ * ## Why the result is still short
+ *
+ * Descriptions run to paragraphs with links and examples; measured, keeping
+ * them whole doubles the compact contract. This keeps the row that carries the
+ * constraint and drops the rest, which is the same trade the contract makes
+ * everywhere else.
+ *
+ * @param text - the document's description.
+ * @returns one short line about the field, empty when the description is not a
+ *   string.
+ */
 function brief(text: unknown): string {
   if (typeof text !== 'string') return ''
-  // **Descriptions are documentation, and the contract is not.** They run to
-  // paragraphs with links and examples; measured, keeping them whole doubles the
-  // compact contract. The first sentence says what the field is.
-  const firstLine = text.split('\n')[0] ?? ''
-  const sentence = firstLine.split('。')[0] ?? ''
+  const lines = text.split('\n').map(line => line.trim()).filter(line => line !== '')
+  // The row that states the constraint, when the description is a table.
+  const stated = lines.find(line => line.includes('参数说明'))
+  const source = stated === undefined ? lines[0] ?? '' : stated
+  const stripped = stated === undefined
+    ? source
+    // The label in front of the colon is the document's own scaffolding, not
+    // part of the sentence.
+    : source.replace(/^\|?参数说明[:：]/, '').replace(/\|$/, '')
+  const sentence = stripped.split('。')[0] ?? ''
   return sentence.slice(0, 160)
+}
+
+/**
+ * The values a schema closes its set to, when it does.
+ *
+ * ## Why this one constraint survives the cut
+ *
+ * Every other keyword a schema carries — a format, a bound, a pattern — is
+ * either derivable from the field, or stated in the description that
+ * {@link brief} already keeps, or enforced by a rejection that names it. An
+ * enum is none of those: `BALANCE_TYPE_DEBIT` has no spelling a caller can
+ * infer, and the document is the only place it appears.
+ *
+ * @param schema - the schema, already resolved past any `$ref`.
+ * @returns the permitted values as text, absent when the document names none.
+ */
+function enumOf(schema: Schema | undefined): readonly string[] | undefined {
+  if (schema === undefined || !Array.isArray(schema.enum)) return undefined
+  const values = schema.enum
+    .filter((value): value is string | number | boolean =>
+      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+    .map(value => String(value))
+  return values.length === 0 ? undefined : values
 }
 
 /** A swagger schema, as loosely as this module reads it. */
@@ -89,6 +168,8 @@ export interface Schema {
   readonly items?: Schema
   readonly required?: readonly string[]
   readonly description?: string
+  /** The permitted values, when the document closes the set. */
+  readonly enum?: readonly unknown[]
 }
 
 /**
@@ -140,37 +221,46 @@ export function flattenBody(
   if (schema.type === 'array' && schema.items !== undefined) {
     const path = `${prefix}[]`
     const nested = flattenBody(schema.items, definitions, path, required, depth + 1)
+    const own = enumOf(schema)
     if (nested.length > 0) {
       // The container line, only when the array itself is required and none of
       // its children carry that requirement — otherwise the children say it.
       return required && !nested.some(field => field.required)
-        ? [{ path, type: 'array<object>', required: true, description: brief(schema.description) }, ...nested]
+        ? [{ path, type: 'array<object>', required: true, description: brief(schema.description), ...(own === undefined ? {} : { enum: own }) }, ...nested]
         : nested
     }
+    // **The items' enum, not the array's.** An array's own `enum` would name
+    // whole arrays; what a caller needs is what each element may hold, which
+    // the document states on `items`.
+    const element = enumOf(schema.items)
     return [{
       path,
       type: `array<${schema.items.type ?? 'string'}>`,
       required,
       description: brief(schema.description),
+      ...(element === undefined ? {} : { enum: element }),
     }]
   }
   if (schema.properties !== undefined) {
     const owns = new Set(schema.required ?? [])
-    return Object.entries(schema.properties).flatMap(([key, child]) => {
+    return Object.entries(schema.properties).flatMap(([key, child]): BodyField[] => {
       const path = prefix === '' ? key : `${prefix}.${key}`
       const nested = flattenBody(child, definitions, path, required && owns.has(key), depth + 1)
       if (nested.length > 0) {
         // Same rule as an array: the object's own line appears only when it is
         // required and nothing inside it is.
+        const own = enumOf(child)
         return required && owns.has(key) && !nested.some(field => field.required)
-          ? [{ path, type: 'object', required: true, description: brief(child.description) }, ...nested]
+          ? [{ path, type: 'object', required: true, description: brief(child.description), ...(own === undefined ? {} : { enum: own }) }, ...nested]
           : nested
       }
+      const values = enumOf(child)
       return [{
         path,
         type: child.type ?? 'string',
         required: required && owns.has(key),
         description: brief(child.description),
+        ...(values === undefined ? {} : { enum: values }),
       }]
     })
   }
@@ -191,6 +281,13 @@ interface SwaggerParam {
   readonly type?: string
   readonly description?: string
   readonly schema?: Schema
+  /**
+   * The enum stated on the parameter itself, as Swagger 2.0 does.
+   *
+   * Listed so the parameter reads as a schema to {@link enumOf}; OpenAPI 3
+   * carries the same fact under `schema`.
+   */
+  readonly enum?: readonly unknown[]
 }
 
 /** One parameter, resolved against the document's shared parameter list. */
@@ -268,12 +365,19 @@ export function contractFrom(document: unknown, productshort: string, apiName: s
         const p = resolveParam(entry as SwaggerParam, shared)
         const where = p.in ?? 'query'
         const fields = where === 'body' ? flattenBody(p.schema, definitions, '', true, 0) : undefined
+        // **Swagger 2.0 keeps a query or path parameter's enum on the
+        // parameter; OpenAPI 3 nests it under `schema`.** Both dialects reach
+        // here, and a document whose enum was stated in the dialect this line
+        // missed would render as the description-only parameter that started
+        // this.
+        const values = enumOf({ ...p.schema, ...p } as Schema)
         return {
           name: typeof p.name === 'string' ? p.name : 'body',
           in: where,
           type: p.schema?.type ?? p.type ?? 'string',
           required: p.required === true,
           description: brief(p.description),
+          ...(values === undefined ? {} : { enum: values }),
           ...(fields === undefined || fields.length === 0 ? {} : { fields }),
         } satisfies ContractParam
       })

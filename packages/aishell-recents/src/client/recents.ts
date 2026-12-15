@@ -21,7 +21,6 @@
 import type {
   RecentsFilter,
   RecentsItem,
-  RecentsRelativeTime,
   RecentsSessionInput,
   RecentsWorkspaceInput,
 } from './types.ts'
@@ -121,25 +120,4 @@ function workspaceTitleOf(workspace: RecentsWorkspaceInput | undefined): string 
   if (title !== '') return title
   const name = basename(workspace.path)
   return name !== '' ? name : undefined
-}
-
-/**
- * Classify how long ago a Session was updated.
- *
- * Returns a shape rather than a sentence so the sentence is written once per
- * language. The boundaries follow the issue: "just now", minutes, hours,
- * yesterday, days within a week, then a date.
- *
- * @param updatedAt - durable timestamp in ms.
- * @param now - current time in ms.
- * @returns the bucket and its count/date.
- */
-export function relativeTime(updatedAt: number, now: number): RecentsRelativeTime {
-  const diff = Math.max(0, now - updatedAt)
-  if (diff < 60_000) return { kind: 'just-now' }
-  if (diff < 3_600_000) return { kind: 'minutes', value: Math.max(1, Math.floor(diff / 60_000)) }
-  if (diff < DAY_MS) return { kind: 'hours', value: Math.max(1, Math.floor(diff / 3_600_000)) }
-  if (diff < 2 * DAY_MS) return { kind: 'yesterday' }
-  if (diff < 7 * DAY_MS) return { kind: 'days', value: Math.floor(diff / DAY_MS) }
-  return { kind: 'date', value: updatedAt }
 }

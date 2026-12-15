@@ -214,6 +214,16 @@ describe('the documentation pointer', () => {
     expect(DOCS_POINTER).toMatch(/real-name verified/iu)
   })
 
+  it('stops at the billing index line, which already carries both facts', () => {
+    // The entry's index line states the two facts, so opening the entry is a
+    // second fetch that adds nothing. Only a question past those facts earns
+    // it — otherwise the most expensive path is the default one.
+    expect(DOCS_POINTER).toMatch(/the index line is the answer/iu)
+    expect(DOCS_POINTER).toMatch(/only when the question goes past/iu)
+    // The instruction this replaced sent every recharge question to the entry.
+    expect(DOCS_POINTER).not.toMatch(/Read that entry rather than answering from memory/u)
+  })
+
   it('carries the recharge address, which the billing page never gives', () => {
     expect(RECHARGE_URL).toContain('account.huaweicloud.com')
     expect(RECHARGE_URL).toContain('balanceRecharge')

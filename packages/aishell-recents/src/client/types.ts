@@ -71,12 +71,3 @@ export interface RecentsSnapshot {
   /** Whether this shell can create a new Session from the block's header. */
   readonly canStartSession: boolean
 }
-
-/** A coarse relative-time answer, formatted by the UI in the active language. */
-export type RecentsRelativeTime =
-  | { readonly kind: 'just-now' }
-  | { readonly kind: 'minutes'; readonly value: number }
-  | { readonly kind: 'hours'; readonly value: number }
-  | { readonly kind: 'yesterday' }
-  | { readonly kind: 'days'; readonly value: number }
-  | { readonly kind: 'date'; readonly value: number }

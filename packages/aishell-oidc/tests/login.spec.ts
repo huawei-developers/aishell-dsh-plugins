@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { PeerScope } from '@deepseek-ai/dsh-client-connection'
 import { createCredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
-import { apply, inject, name, SESSION_COOKIE } from '../src/index.ts'
+import { apply, Config, inject, name, SESSION_COOKIE } from '../src/index.ts'
 import { encodeSession, signingKeyAccount, type Session } from '../src/session.ts'
 
 /** What one mounted plugin left behind, so a test can ask it questions. */
@@ -34,6 +34,10 @@ interface Mounted {
   readonly verifier: ((request: Record<string, unknown>) => PeerScope | undefined) | undefined
   readonly routes: ReadonlyMap<string, { readonly handler: (request: unknown, response: unknown) => unknown }>
   readonly peers: readonly string[]
+  /** How many `webserver/request` listeners the plugin registered. */
+  readonly requestListeners: number
+  /** The context the plugin was mounted on, so a test can drive its waterfall. */
+  readonly ctx: Context
 }
 
 const ISSUER = 'https://login.example.test'
@@ -50,6 +54,15 @@ async function mount(overrides: { readonly sessionHours?: number } = {}): Promis
   const routes = new Map<string, { readonly handler: (request: unknown, response: unknown) => unknown }>()
   const peers: string[] = []
   const ctx = new Context()
+  // **The waterfall is how the callback is reached.** Cordis dispatches
+  // `webserver/request` listeners on the context itself, so the count is read
+  // off the real event registry rather than from a stub.
+  let requestListeners = 0
+  const on = ctx.on.bind(ctx) as (...args: unknown[]) => unknown
+  ctx.on = ((...args: unknown[]) => {
+    if (args[0] === 'webserver/request') requestListeners += 1
+    return on(...args)
+  }) as typeof ctx.on
   // The three services the plugin injects, provided before it activates: a
   // real Cordis context would have them from the composed profile.
   const authentication = {
@@ -82,14 +95,15 @@ async function mount(overrides: { readonly sessionHours?: number } = {}): Promis
       return peer
     },
   } as never)
-  await apply(ctx, {
+  // **Resolved through the real schema, not hand-built.** `apply` reads plain
+  // fields; a `Config` that left any of them `.volatile()` would hand it a
+  // wrapper object instead, and a hand-built fixture here would never notice.
+  // The loader resolves the schema the same way before it calls `apply`.
+  await apply(ctx, Config({
     issuerUrl: ISSUER,
-    clientId: 'aishell-dsh',
-    scope: 'openid email profile',
-    endSessionOnSignOut: true,
-    sessionHours: overrides.sessionHours ?? 12,
-  })
-  return { verifier: verifiers[0], routes, peers }
+    ...(overrides.sessionHours === undefined ? {} : { sessionHours: overrides.sessionHours }),
+  }))
+  return { verifier: verifiers[0], routes, peers, requestListeners, ctx }
 }
 
 /**
@@ -162,12 +176,94 @@ describe('the plugin as mounted', () => {
     expect(mounted.verifier!(request(`${SESSION_COOKIE}=${stale}`))).toBeUndefined()
   })
 
-  it('puts the sign-in, callback and sign-out routes on the server', async () => {
+  it('mounts no routes at all, and answers all three endpoints on the waterfall', async () => {
     const mounted = await mount()
-    expect([...mounted.routes.keys()].sort()).toEqual([
-      '/aishell/oidc/callback',
-      '/aishell/oidc/sign-in',
-      '/aishell/oidc/sign-out',
-    ])
+    // **Not one route, and that is the point.** Every endpoint this plugin owns
+    // lies on one navigation chain the browser labels cross-site — the issuer's
+    // redirect to the callback, the callback's redirect to the root, and the
+    // root's redirect to sign-in. Connection's trust fence refuses a cross-site
+    // request before any route is matched, and `auth: 'anonymous'` does not
+    // exempt a route. The waterfall runs ahead of that fence.
+    expect([...mounted.routes.keys()]).toEqual([])
+    expect(mounted.requestListeners).toBeGreaterThan(0)
+  })
+})
+/** Drive one request through the plugin's listeners, as the web server does. */
+async function dispatch(
+  ctx: Context,
+  url: string,
+  method = 'GET',
+): Promise<{
+  readonly next: boolean
+  readonly status: number | undefined
+  readonly cookie: string | undefined
+  readonly location: string | undefined
+}> {
+  let next = false
+  let status: number | undefined
+  let cookie: string | undefined
+  let location: string | undefined
+  const response = {
+    writeHead(code: number, headers: Record<string, string> = {}) {
+      status = code
+      cookie = headers['set-cookie']
+      location = headers.location
+      return response
+    },
+    end() {},
+  }
+  // The listeners read only the method, the URL and the headers, so a
+  // structural stand-in is what the dispatch needs; the real carrier supplies
+  // a full `IncomingMessage`.
+  await ctx.waterfall(
+    'webserver/request',
+    { method, url, headers: { host: '127.0.0.1:3080' } } as never,
+    response as never,
+    async () => { next = true },
+  )
+  return { next, status, cookie, location }
+}
+
+/**
+ * The waterfall is the seam the callback arrives on.
+ *
+ * ## The defect this pins
+ *
+ * The issuer redirects the browser from its own origin, so the navigation
+ * carries `Sec-Fetch-Site: cross-site`. Connection's trust fence refuses that
+ * before any route is matched, and `auth: 'anonymous'` does not exempt a route
+ * — the fence runs ahead of the policy. A callback registered as a route is
+ * therefore a 403 on every real sign-in, which is exactly what happened.
+ *
+ * The waterfall runs ahead of dispatch, so a listener that answers there never
+ * reaches the fence. What this pins is that the listener acts on the callback's
+ * own path and passes everything else through: a plugin that swallowed every
+ * request would be a much worse bug than the one it fixed.
+ */
+describe('the request waterfall the callback rides on', () => {
+  it('passes a request for any other path through', async () => {
+    const mounted = await mount()
+    const outcome = await dispatch(mounted.ctx, '/api/session/list')
+    expect(outcome.next).toBe(true)
+    expect(outcome.status).toBeUndefined()
+  })
+
+  it('takes over the callback path and answers it, without passing it on', async () => {
+    const mounted = await mount()
+    // The answer is a refusal either way — no authorization was started, and
+    // this fixture has no reachable issuer — but which refusal it is depends on
+    // discovery. What matters here is the seam: the request is answered by this
+    // plugin and never reaches the trust fence, which would have refused it as
+    // cross-site before any route ran.
+    const outcome = await dispatch(mounted.ctx, '/aishell/oidc/callback?code=x&state=y')
+    expect(outcome.next).toBe(false)
+    expect(outcome.status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('answers a non-GET on the callback path with 405, without asking the flow', async () => {
+    const mounted = await mount()
+    const outcome = await dispatch(mounted.ctx, '/aishell/oidc/callback', 'POST')
+    expect(outcome.next).toBe(false)
+    expect(outcome.status).toBe(405)
   })
 })

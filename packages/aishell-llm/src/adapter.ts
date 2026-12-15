@@ -27,7 +27,6 @@ import type {
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
-import type { CredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
 import { serializeRequest } from './serialize.ts'
 import { translate } from './translate.ts'
 import { parseSse } from './sse.ts'
@@ -40,8 +39,6 @@ import {
   type ImageAccessResolver,
   type ImageRequestBudget,
 } from './images.ts'
-import { type SignCredentials, sign } from '@huaweidevtools/aishell-dsh-credentials-store/signer'
-import { readStoredPair } from '@huaweidevtools/aishell-dsh-credentials-store/accounts'
 import { PROVIDER_DISPLAY_NAME } from './provider-name.ts'
 import type { WireModel, WireModelList } from './types.ts'
 
@@ -82,7 +79,7 @@ const RETRYABLE_CODES = ['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_
 /** Adapter construction options. */
 export interface GatewayAdapterOptions {
   /**
-   * Resolve the current chat API base URL (e.g. `https://openai.aishell.openbuildlab.com/v1`).
+   * Resolve the current chat API base URL (e.g. `https://openai.aishell.openbuildlab.com`).
    *
    * A reader, not a value, because this plugin's whole Config is `Volatile`: a
    * settings edit is a volatile-only update that commits into the existing
@@ -125,8 +122,15 @@ export interface GatewayAdapterOptions {
    * owns it supplies its logger.
    */
   readonly warn?: (message: string) => void
-  /** Credential store for reading AK/SK. */
-  readonly keyring: CredentialsStore
+  /**
+   * The bearer token of the person signed in to this AI Shell.
+   *
+   * A reader, not a value, and asynchronous: the token is renewed when it
+   * expires, and a captured string would make every call after that moment
+   * fail with a credential nobody chose. `undefined` means nobody has signed
+   * in — which is a fact the caller reports, not a signing failure to retry.
+   */
+  readonly resolveAccessToken: () => Promise<{ readonly token: string } | undefined>
   /**
    * Resolve the mounted attachment service, when the AIShell instance has one.
    *
@@ -484,11 +488,15 @@ export class GatewayAdapter extends LlmAdapter {
    * @returns the catalog to read, and the per-model memory beside it.
    */
   private async readCatalog(signal?: AbortSignal): Promise<CatalogSnapshot> {
-    const scope = this.readCredentials()?.ak
-    // No credentials yet — answer empty WITHOUT recording anything, so saving a
-    // pair re-fetches immediately instead of reading an empty catalog for the
-    // rest of the TTL. A previous account's catalog is dropped outright: it
-    // describes models this account may not be offered.
+    // **Scoped by whether anybody is signed in, not by which key signed.**
+    // The catalog belongs to the gateway this AI Shell points at, and that is a
+    // property of the route rather than of a cloud account: two different
+    // people behind the same gateway are offered the same models. So the scope
+    // is the login itself.
+    const scope = (await this.opts.resolveAccessToken()) === undefined ? undefined : 'signed-in'
+    // Nobody signed in — answer empty WITHOUT recording anything, so a sign-in
+    // re-fetches immediately instead of reading an empty catalog for the rest
+    // of the TTL.
     if (scope === undefined) {
       this.modelsCache = undefined
       return { models: NO_MODELS, known: NO_KNOWN }
@@ -553,7 +561,7 @@ export class GatewayAdapter extends LlmAdapter {
     const load = (async (): Promise<void> => {
       let models: readonly WireModel[] = NO_MODELS
       try {
-        const response = await this.signedFetch(
+        const response = await this.authorizedFetch(
           '/models', 'GET', undefined, AbortSignal.timeout(GatewayAdapter.MODELS_TIMEOUT_MS),
         )
         if (response.ok) {
@@ -733,81 +741,67 @@ export class GatewayAdapter extends LlmAdapter {
   }
 
   /**
-   * Whether a usable AK/SK pair is stored.
+   * Whether anybody is signed in.
    *
    * The one predicate behind every "can this route do anything" question: the
-   * catalog is empty without it, and the Models-page
-   * card reports readiness from it. Kept in one place so the catalog and the
-   * card cannot disagree about whether this route is usable.
+   * catalog is empty without a token, and the Models-page card reports
+   * readiness from it. Kept in one place so the catalog and the card cannot
+   * disagree about whether this route is usable.
    *
-   * @returns whether both halves of the signing credential are present.
+   * @returns whether an access token is available right now.
    */
-  hasCredentials(): boolean {
-    return this.readCredentials() !== undefined
+  async hasCredentials(): Promise<boolean> {
+    return (await this.opts.resolveAccessToken()) !== undefined
   }
 
   /**
-   * Read the AK/SK pair from the credential store.
+   * Send one request to the gateway, authenticated with the signed-in
+   * person's OIDC access token.
    *
-   * Delegates to the shared reader: this adapter, `aishell-e2b` and
-   * `aishell-credentials` all read the same record, and a local copy of that
-   * rule is how two of them end up disagreeing about what "credentials are
-   * configured" means.
+   * A bearer token minted by the identity provider says which person is
+   * calling, and the gateway validates it against that provider. Nothing here
+   * signs a request.
    *
-   * Read per request, never captured — that is what makes a rotation in the
-   * credential form apply to the very next call.
+   * The token is read per request, never captured: it is renewed behind
+   * `accessToken()` when it expires, and a captured string would make every
+   * call after the expiry fail with a credential the caller never chose.
+   *
+   * @throws {@link LlmError} `MISSING_CREDENTIAL` when nobody has signed in.
    */
-  private readCredentials(): SignCredentials | undefined {
-    return readStoredPair(this.opts.keyring)
-  }
-
-  /**
-   * Read credentials or throw `MISSING_CREDENTIAL` — every signing code path
-   * goes through here.
-   */
-  private requireCredentials(): SignCredentials {
-    const creds = this.readCredentials()
-    if (!creds) {
-      throw new LlmError(
-        'aishell-llm: not authenticated with Huawei Cloud IAM',
-        'MISSING_CREDENTIAL',
-      )
-    }
-    return creds
-  }
-
-  /**
-   * Sign a request with AK/SK and fetch. Encapsulates the SDK-HMAC-SHA256
-   * signing flow: read credentials → sign → attach headers → fetch.
-   */
-  private async signedFetch(
+  private async authorizedFetch(
     path: string,
     method: 'GET' | 'POST',
     body: string | undefined,
     signal?: AbortSignal,
   ): Promise<Response> {
-    const creds = this.requireCredentials()
-    // Sign the path the request actually carries, not the relative one handed
-    // in. The signature covers the canonical URI (`signer.ts` builds it from
-    // this argument), so a `baseUrl` with its own path segment — `/v1`, which
-    // the default now has — would otherwise be signed as `/models` while being
-    // requested as `/v1/models`, and the gateway would reject it.
+    const token = await this.requireAccessToken()
     const requestUrl = new URL(`${this.opts.resolveBaseUrl()}${path}`)
-    const headers = sign(method, requestUrl.host, requestUrl.pathname, {}, body ?? '', creds)
     return fetch(requestUrl, {
       method,
       headers: {
-        host: headers.host,
-        'x-sdk-date': headers['x-sdk-date'],
-        Authorization: headers.Authorization,
-        ...(headers['x-security-token'] !== undefined
-          ? { 'x-security-token': headers['x-security-token'] }
-          : {}),
+        authorization: `Bearer ${token}`,
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { body } : {}),
       ...(signal ? { signal } : {}),
     })
+  }
+
+  /**
+   * The bearer token, or `MISSING_CREDENTIAL` naming what to do about it.
+   *
+   * Every request goes through here, so the "not signed in" answer is one
+   * sentence in one place rather than a signing failure at each call site.
+   */
+  private async requireAccessToken(): Promise<string> {
+    const token = await this.opts.resolveAccessToken()
+    if (token === undefined) {
+      throw new LlmError(
+        'aishell-llm: not signed in. Sign in through the identity provider, then retry.',
+        'MISSING_CREDENTIAL',
+      )
+    }
+    return token.token
   }
 
   /**
@@ -913,12 +907,12 @@ export class GatewayAdapter extends LlmAdapter {
 
     let response: Response
     try {
-      response = await this.signedFetch('/chat/completions', 'POST', body, options.signal)
+      response = await this.authorizedFetch('/chat/completions', 'POST', body, options.signal)
     } catch (error: unknown) {
       if (options.signal?.aborted) throw error
-      // `signedFetch` can fail before any transport work: without a stored
-      // AK/SK it raises `MISSING_CREDENTIAL`, which is a configuration fact the
-      // user can act on, not a transient network fault. Re-wrapping it would
+      // `authorizedFetch` can fail before any transport work: with nobody
+      // signed in it raises `MISSING_CREDENTIAL`, which is a fact the user can
+      // act on, not a transient network fault. Re-wrapping it would
       // hand every consumer the wrong class — and the message would nest the
       // original inside "request failed:". Anything that already carries a
       // code keeps it.

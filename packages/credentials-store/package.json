@@ -22,17 +22,9 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./signer": {
-      "types": "./lib/signer.d.ts",
-      "default": "./lib/signer.js"
-    },
     "./accounts": {
       "types": "./lib/accounts.d.ts",
       "default": "./lib/accounts.js"
-    },
-    "./verify": {
-      "types": "./lib/verify.d.ts",
-      "default": "./lib/verify.js"
     },
     "./scope": {
       "types": "./lib/scope.d.ts",

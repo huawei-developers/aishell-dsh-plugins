@@ -33,14 +33,19 @@ import type {} from '@deepseek-ai/dsh-attachment'
 // Type-only: pulls the ctx.fs merge, so `ctx.get('fs')` below typechecks
 // against the provider's real surface instead of silently widening to `any`.
 import type {} from '@deepseek-ai/dsh-fs'
-import { createCredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
 import { GatewayAdapter } from './adapter.ts'
 import { PROVIDER_DISPLAY_NAME } from './provider-name.ts'
 
 export type { GatewayAdapter, GatewayAdapterOptions } from './adapter.ts'
 
-/** Default chat API base URL. Both `/chat/completions` and `/models` hang below `/v1`. */
-const DEFAULT_BASE_URL = 'https://openai.aishell.openbuildlab.com/v1'
+/**
+ * Default chat API base URL.
+ *
+ * **No `/v1` segment.** The gateway serves `/chat/completions` and `/models`
+ * at its root; a base URL that carried a prefix would put every request one
+ * segment deeper than the route it is meant to reach.
+ */
+const DEFAULT_BASE_URL = 'https://openai.aishell.openbuildlab.com'
 
 /**
  * Default total-pixel cap one request image is scaled into, and the encoded
@@ -97,7 +102,6 @@ export const PROVIDER = 'aishell'
 export { PROVIDER_DISPLAY_NAME } from './provider-name.ts'
 
 export function apply(ctx: Context, config: Config): void {
-  const store = createCredentialsStore()
   // Set when this plugin is unloaded. A catalog refresh outlives the fiber that
   // started it, so a load that settles afterwards must not emit into a context
   // whose listeners are being disposed.
@@ -111,7 +115,10 @@ export function apply(ctx: Context, config: Config): void {
   // settings surface and the wire disagreeing until the next restart.
   const adapter = new GatewayAdapter({
     resolveBaseUrl: () => config.baseUrl.get(),
-    keyring: store,
+    // The login, read per request. `ctx.get` rather than an import: this plugin
+    // must mount on an AI Shell without the OIDC plugin too — it simply has
+    // nobody to call as, and says so when a request is attempted.
+    resolveAccessToken: async () => await ctx.get('oidc')?.accessToken(),
     // Resolved per request, not captured: `attachments` is provided by a
     // sibling plugin whose fiber may mount after this one, and
     // `dsh-attachment-local` is the ordinary provider of it.

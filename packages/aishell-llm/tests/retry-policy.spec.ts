@@ -16,13 +16,12 @@
 
 import { describe, it, expect } from 'vitest'
 import { GatewayAdapter } from '../src/adapter.ts'
-import { MemoryBackend } from '@huaweidevtools/aishell-dsh-credentials-store'
 
-/** An adapter over an empty store; nothing here makes a request. */
+/** An adapter with nobody signed in; nothing here makes a request. */
 function makeAdapter(): GatewayAdapter {
   return new GatewayAdapter({
-    resolveBaseUrl: () => 'https://gateway.example.com/v1',
-    keyring: new MemoryBackend(),
+    resolveBaseUrl: () => 'https://gateway.example.com',
+    resolveAccessToken: async () => undefined,
     resolveImageBudget: () => ({ maxPixels: 1_000_000, maxBytes: 1_000_000 }),
     resolveMaxRequestImageBytes: () => 20_000_000,
   })
@@ -80,12 +79,9 @@ describe('HTTP failure classification', () => {
    * the code on the error the stream raises.
    */
   async function codeFor(status: number): Promise<string> {
-    const keyring = new MemoryBackend()
-    keyring.set('HW_ACCESS_KEY', 'ak')
-    keyring.set('HW_SECRET_KEY', 'sk')
     const adapter = new GatewayAdapter({
-      resolveBaseUrl: () => 'https://gateway.example.com/v1',
-      keyring,
+      resolveBaseUrl: () => 'https://gateway.example.com',
+      resolveAccessToken: async () => ({ token: 'test-access-token' }),
       resolveImageBudget: () => ({ maxPixels: 1_000_000, maxBytes: 1_000_000 }),
       resolveMaxRequestImageBytes: () => 20_000_000,
     })
@@ -132,12 +128,9 @@ describe('HTTP failure classification', () => {
     // default retryable set lists and what the shipped adapters raise; a
     // locally invented name would leave this route as the one place a network
     // fault is never retried.
-    const keyring = new MemoryBackend()
-    keyring.set('HW_ACCESS_KEY', 'ak')
-    keyring.set('HW_SECRET_KEY', 'sk')
     const adapter = new GatewayAdapter({
-      resolveBaseUrl: () => 'https://gateway.example.com/v1',
-      keyring,
+      resolveBaseUrl: () => 'https://gateway.example.com',
+      resolveAccessToken: async () => ({ token: 'test-access-token' }),
       resolveImageBudget: () => ({ maxPixels: 1_000_000, maxBytes: 1_000_000 }),
       resolveMaxRequestImageBytes: () => 20_000_000,
     })

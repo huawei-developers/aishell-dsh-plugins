@@ -20,43 +20,40 @@
  * A key issued with no expiry (`ttl_seconds: 0`) is normalised to
  * `9999-12-31`, so the expiry check stays one comparison instead of two
  * shapes. An `expires_at` that is present but cannot be parsed is treated the
- * same way: a malformed timestamp is not evidence the key stopped working, and
- * treating it as expired would re-create a key on every call — the one
- * behaviour that guarantees orphaning sandboxes. The 401 fallback below still
- * catches a key that really has stopped working.
+ * same way, for the reason {@link isExpired} states where the comparison is
+ * made.
  *
- * ## Why the call is signed
+ * ## Why the request is authenticated
  *
- * Requesting a key authenticates with the operator's Huawei Cloud AK/SK — the
- * same pair `aishell-llm` signs gateway requests with — so the service can tell
- * whose key to issue.
+ * Requesting a key presents the OIDC access token of the person signed in to
+ * this AI Shell, so the service can tell whose key to issue. No AK/SK pair is
+ * involved: what identifies the caller here is the login.
  *
- * ## Why the key is bound to the AK that minted it
+ * ## Why the key is bound to that person
  *
- * A stored key outlives the credentials that created it, so clearing or
- * replacing the AK/SK in the credential form has to take the key with it — a
- * key with no expiry otherwise survives the credential for good, and the old
- * tenant and all its sandboxes stay reachable.
+ * A stored key outlives the session that created it, so a different person
+ * signing in has to take the key with them — a key with no expiry otherwise
+ * survives the session for good, and the old tenant and all its sandboxes stay
+ * reachable.
  *
- * The key records a fingerprint of the AK that minted it, and {@link get}
- * discards a stored key whose fingerprint no longer matches the stored
- * credentials. Three consequences are deliberate:
+ * The key records a fingerprint of the subject that minted it, and {@link get}
+ * discards a stored key whose fingerprint no longer matches the session in
+ * hand. What follows from that is deliberate:
  *
- *   - **No credentials at all also invalidates it.** Clearing them is the
- *     clearest statement that nothing this plugin was granted may still be used.
- *   - **The same AK/SK re-entered does not rotate the key.** A fingerprint
- *     answers "which identity minted this", not "when was it written"; someone
- *     re-saving the same pair has changed nothing, and throwing their running
+ *   - **No session at all also invalidates it.** Signing out is the clearest
+ *     statement that nothing this plugin was granted may still be used.
+ *   - **The same person signing in again does not rotate the key.** A
+ *     fingerprint answers "which identity minted this", not "which token was
+ *     current"; a renewed token has changed nothing, and throwing the running
  *     sandboxes away for it would be gratuitous.
  *   - **No listener is needed.** The check happens on the read path, so it also
- *     catches a store changed outside the credential form, or while this plugin
- *     was not mounted. An event listener would only see the case where this
- *     plugin happened to be running.
+ *     catches a store changed outside this process. An event listener would
+ *     only see the case where this plugin happened to be running.
  *
  * A key stored by an older build carries no fingerprint. It is treated as
  * matching (see {@link matchesFingerprint}) rather than re-created: rotating it
- * would orphan every sandbox made before this build, and the 401 fallback still
- * covers a key that has genuinely stopped working.
+ * would orphan every sandbox made before it, and the 401 fallback still covers
+ * a key that has genuinely stopped working.
  *
  * @module @huaweidevtools/aishell-dsh-e2b/sandbox-key
  */
@@ -70,7 +67,6 @@ import {
   writeE2BKey,
   type E2BSection,
 } from '@huaweidevtools/aishell-dsh-credentials-store/accounts'
-import { sign, type SignCredentials } from '@huaweidevtools/aishell-dsh-credentials-store/signer'
 
 
 /** Path of the key endpoint: POST creates, GET lists. */
@@ -84,15 +80,23 @@ export class SandboxKeyError extends Error {
   }
 }
 
-/** Reads the operator's credentials, or `undefined` when the pair is incomplete. */
-export type CredentialsReader = () => SignCredentials | undefined
+/** One person signed in to this AI Shell, as the key's ownership is recorded. */
+export interface SignedIn {
+  /** The issuer's stable subject identifier. */
+  readonly subject: string
+  /** The bearer token to present on the key request. */
+  readonly token: string
+}
+
+/** Reads the signed-in person, or `undefined` when nobody is. */
+export type SessionReader = () => Promise<SignedIn | undefined>
 
 /** Everything the key source needs; injected so tests drive it without a network. */
 export interface SandboxKeyOptions {
   /** Absolute base URL of the provisioning service, no trailing slash. */
   readonly baseUrl: string
-  /** Reads the signing credentials per attempt. */
-  readonly readCredentials: CredentialsReader
+  /** Reads the signed-in person per attempt, and the token to present. */
+  readonly readSession: SessionReader
   /** The store holding the `aishell-credential` bundle. */
   readonly store: CredentialsStore
   /** Fetch implementation; defaults to the global. */
@@ -125,16 +129,16 @@ export interface StoredKey {
  * - Otherwise → the fingerprint must equal the current AK's.
  *
  * @param stored - the key read from the store.
- * @param credentials - the credentials in hand, or `undefined` when cleared.
- * @returns `true` when the key belongs to the current credentials.
+ * @param session - the person signed in, or `undefined` when nobody is.
+ * @returns `true` when the key belongs to the current session.
  */
 export function matchesFingerprint(
   stored: StoredKey,
-  credentials: SignCredentials | undefined,
+  session: SignedIn | undefined,
 ): boolean {
-  if (credentials === undefined) return false
+  if (session === undefined) return false
   if (stored.akFingerprint === undefined) return true
-  return stored.akFingerprint === fingerprint(credentials.ak)
+  return stored.akFingerprint === fingerprint(session.subject)
 }
 
 /**
@@ -170,7 +174,10 @@ export function fromStoredSection(section: E2BSection | undefined): StoredKey | 
  */
 export function isExpired(key: StoredKey, now: number): boolean {
   const at = Date.parse(key.expiresAt)
-  // Unparseable is not evidence of expiry — see the module comment.
+  // **Unparseable is not evidence of expiry.** A malformed timestamp would
+  // otherwise re-create the key on every call — the one behaviour that
+  // guarantees orphaning every sandbox made under it. The 401 fallback still
+  // catches a key that has genuinely stopped working.
   if (Number.isNaN(at)) return false
   return at <= now
 }
@@ -213,24 +220,27 @@ export class SandboxKeySource {
    * Return a usable API key.
    *
    * A key is used only while it is unexpired **and** still belongs to the
-   * credentials in hand — see the module comment on why the second check
-   * exists and why a mismatch does not delete the stored entry.
+   * person signed in. A key that fails either is not deleted from the store:
+   * an empty read is not proof of a sign-out — a locked backend answers
+   * `undefined` for entries that are really there — so deleting on it would
+   * rotate the tenant every time the keyring hiccuped. The create below
+   * overwrites the entry as soon as somebody is signed in again.
    *
    * @param signal - caller cancellation, forwarded to the fetch.
    * @returns the key to present as `X-API-KEY`.
-   * @throws {SandboxKeyError} when no credentials are stored, so nothing can
-   *   be created to replace a key the current credentials do not own.
+   * @throws {SandboxKeyError} when nobody is signed in, so nothing can be
+   *   created to replace a key the current session does not own.
    */
   async get(signal: AbortSignal | undefined): Promise<string> {
     const now = Date.now()
-    // Read once, before either cache is consulted: the credentials decide
-    // whether the key in hand still belongs to this account at all.
-    const credentials = this.options.readCredentials()
+    // Read once, before either cache is consulted: the session decides whether
+    // the key in hand still belongs to the person using this AI Shell.
+    const session = await this.options.readSession()
 
     if (
       this.current !== undefined
       && !isExpired(this.current, now)
-      && matchesFingerprint(this.current, credentials)
+      && matchesFingerprint(this.current, session)
     ) {
       return this.current.key
     }
@@ -238,22 +248,22 @@ export class SandboxKeySource {
     // The store is the source of truth, so a key another process wrote is used
     // rather than replaced.
     const stored = fromStoredSection(readE2BKey(this.options.store))
-    if (stored !== undefined && !isExpired(stored, now) && matchesFingerprint(stored, credentials)) {
+    if (stored !== undefined && !isExpired(stored, now) && matchesFingerprint(stored, session)) {
       this.current = stored
       return stored.key
     }
 
-    // A key that is present but belongs to other credentials is left in the
-    // store rather than deleted. An empty read is not proof of a clear — a
-    // locked or unavailable backend answers `undefined` for entries that are
-    // really there — and deleting on that would rotate the tenant every time
-    // the keyring hiccuped. The entry is overwritten by the create below as
-    // soon as credentials are usable again.
+    // A key that is present but belongs to another person is left in the store
+    // rather than deleted. An empty read is not proof of a sign-out — a locked
+    // or unavailable backend answers `undefined` for entries that are really
+    // there — and deleting on that would rotate the tenant every time the
+    // keyring hiccuped. The entry is overwritten by the create below as soon as
+    // somebody is signed in again.
     this.current = undefined
 
     // Concurrent first calls share one create: two keys would be two tenants,
     // and only the last one stored would survive.
-    this.pending ??= this.createKey(credentials, signal)
+    this.pending ??= this.createKey(session, signal)
     try {
       this.current = await this.pending
       return this.current.key
@@ -309,17 +319,16 @@ export class SandboxKeySource {
    *   was in flight, so the key that came back belongs to none of them.
    */
   private async createKey(
-    credentials: SignCredentials | undefined,
+    session: SignedIn | undefined,
     signal: AbortSignal | undefined,
   ): Promise<StoredKey> {
-    if (credentials === undefined) {
+    if (session === undefined) {
       // Bilingual, and naming only the condition. Which affordance opens the
-      // credential form is the UI's business; "authenticate" is what the reader
-      // acts on. No `aishell-e2b:` prefix here either: the tool layer already
-      // prefixes this message with the call that failed.
+      // login is the UI's business; "sign in" is what the reader acts on. No
+      // `aishell-e2b:` prefix here either: the tool layer already prefixes this
+      // message with the call that failed.
       throw new SandboxKeyError(
-        '未进行华为云 IAM 认证，请认证后重试。'
-        + ' / Not authenticated with Huawei Cloud IAM. Please authenticate, then retry.',
+        '未登录，请先登录后重试。 / Not signed in. Sign in, then retry.',
       )
     }
 
@@ -331,7 +340,7 @@ export class SandboxKeySource {
     const url = new URL(`${this.options.baseUrl}${KEYS_PATH}`)
     // No body: both create fields are optional, and the service accepts a
     // request that carries neither.
-    const headers = sign('POST', url.host, url.pathname, {}, '', credentials)
+    const headers = { authorization: `Bearer ${session.token}` }
 
     const timeout = AbortSignal.timeout(this.options.timeoutMs)
     const composed = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
@@ -340,14 +349,7 @@ export class SandboxKeySource {
     try {
       response = await this.fetchImpl(url, {
         method: 'POST',
-        headers: {
-          host: headers.host,
-          'x-sdk-date': headers['x-sdk-date'],
-          Authorization: headers.Authorization,
-          ...(headers['x-security-token'] === undefined
-            ? {}
-            : { 'x-security-token': headers['x-security-token'] }),
-        },
+        headers,
         signal: composed,
       })
     } catch (error) {
@@ -359,11 +361,11 @@ export class SandboxKeySource {
 
     if (!response.ok) throw new SandboxKeyError(await describeFailure(response))
 
-    // The minting credentials ride on the record, so a later call can tell
-    // whether this key still belongs to the account in hand. Recorded from the
-    // credentials actually used to sign — not re-read afterwards, which could
-    // be a newer pair than the one the service just issued against.
-    const created = { ...await readCreatedKey(response), akFingerprint: fingerprint(credentials.ak) }
+    // The minting session rides on the record, so a later call can tell whether
+    // this key still belongs to the person in hand. Recorded from the session
+    // actually used to create it — not re-read afterwards, which could be a
+    // different person than the one the service just issued against.
+    const created = { ...await readCreatedKey(response), akFingerprint: fingerprint(session.subject) }
 
     // The credentials changed while this request was in flight. Adopting the
     // key would put one minted under a cleared account back into service, and
@@ -371,9 +373,9 @@ export class SandboxKeySource {
     // exact thing an invalidation exists to prevent.
     if (generation !== this.generation) {
       throw new SandboxKeyError(
-        'aishell-e2b: the Huawei Cloud credentials changed while a sandbox key was being '
-        + 'created, so that key belongs to the previous account and was discarded. '
-        + 'Retry with the current credentials.',
+        'aishell-e2b: the signed-in person changed while a sandbox key was being '
+        + 'created, so that key belongs to the previous session and was discarded. '
+        + 'Retry after signing in again.',
       )
     }
 

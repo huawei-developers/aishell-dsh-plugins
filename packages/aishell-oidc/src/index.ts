@@ -48,17 +48,19 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import { createCredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
 import { DiscoveryCache } from './discovery.ts'
 import { KeySetCache } from './jwks.ts'
-import { CALLBACK_PATH, SIGN_IN_PATH, SIGN_OUT_PATH } from './protocol.ts'
+import { CALLBACK_PATH, SIGN_IN_PATH, SIGN_OUT_PATH, refreshAccessToken, TokenRequestError } from './protocol.ts'
 import {
   SESSION_COOKIE,
+  accessTokenAccount,
   clearedCookieHeader,
   decodeSession,
   encodeSession,
   readCookie,
   sessionCookieHeader,
   signingKeyAccount,
+  type StoredAccessToken,
 } from './session.ts'
-import { Oidc } from './service.ts'
+import { Oidc, type AccessToken } from './service.ts'
 import { SignIn, type IssuerConfig } from './sign-in.ts'
 import type { Identity } from './types.ts'
 
@@ -78,12 +80,12 @@ export const name = 'aishell-oidc'
  * `connection.authentication` is the registry the verifier is registered in —
  * a nested service of its own, so its dotted name is what `inject` names.
  * `connection` is needed beside it because the Peer a verified session speaks
- * for is created through that service. `webServer` is the server whose routes
- * carry the sign-in, the callback and the sign-out.
+ * for is created through that service. `webServer` is the server whose request
+ * path carries the sign-in, the callback and the sign-out.
  *
- * Without all three there is no login to replace and no surface to replace it
- * on, so the plugin does not activate: a composition that keeps the framework's
- * own authentication is the operator's choice, not a failure.
+ * Without every one of them there is no login to replace and no surface to
+ * replace it on, so the plugin does not activate: a composition that keeps the
+ * framework's own authentication is the operator's choice, not a failure.
  */
 export const inject = ['connection', 'connection.authentication', 'webServer']
 
@@ -93,7 +95,14 @@ export interface Config {
   issuerUrl: string
   /** The client this AI Shell registered with the issuer. */
   clientId: string
-  /** The scopes to ask for; `openid` is always included. */
+  /**
+   * The scopes to ask for; `openid` is always included.
+   *
+   * `offline_access` is in the default because a bearer token for the issuer's
+   * other services has to be renewable: without it the issuer grants no refresh
+   * token and `accessToken()` starts answering `undefined` an hour after the
+   * person signed in.
+   */
   scope: string
   /** Whether a sign-out also ends the session at the issuer. */
   endSessionOnSignOut: boolean
@@ -101,12 +110,30 @@ export interface Config {
   sessionHours: number
 }
 
+/**
+ * Settings schema for this entry.
+ *
+ * **None of these is `.volatile()`, and that is the honest choice.** A volatile
+ * field is updated in place without remounting the plugin, which is right for a
+ * value read per call — an upstream URL, a timeout. Every field here is read
+ * once, at mount, and each one bakes into something that cannot be swapped
+ * underneath a live session:
+ *
+ * - `issuerUrl` decides the signing-key account and the discovery object.
+ * - `clientId` and `scope` are baked into a flow whose callback may already be
+ *   in flight at the issuer.
+ * - `sessionHours` bounds every cookie this process has handed out.
+ *
+ * A plain field remounts the plugin when it changes, which is exactly the
+ * behaviour wanted: the old cookies become unverifiable, everybody signs in
+ * again, and no session outlives the configuration that issued it.
+ */
 export const Config = z.object({
-  issuerUrl: z.string().default(DEFAULT_ISSUER_URL).volatile(),
-  clientId: z.string().default('aishell-dsh').volatile(),
-  scope: z.string().default('openid email profile').volatile(),
-  endSessionOnSignOut: z.boolean().default(true).volatile(),
-  sessionHours: z.number().step(1).min(1).max(168).default(12).volatile(),
+  issuerUrl: z.string().default(DEFAULT_ISSUER_URL),
+  clientId: z.string().default('aishell-dsh'),
+  scope: z.string().default('openid email profile offline_access'),
+  endSessionOnSignOut: z.boolean().default(true),
+  sessionHours: z.number().step(1).min(1).max(168).default(12),
 })
 
 /** The requester's own authority: where the issuer is told to send the browser back. */
@@ -155,10 +182,11 @@ function refuse(response: ServerResponse, status: number, error: string, descrip
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
     'referrer-policy': 'no-referrer',
   })
-  // Escaped for HTML above; bounded here because the description can carry a
-// value the issuer put on the wire — an `iss` from an ID token, a status line
-// from the token endpoint — and a page is not the place to render whatever
-// length that turns out to be.
+  // Bounded because the description can carry a value the issuer put on the
+  // wire — an `iss` from an ID token, a status line from the token endpoint —
+  // and a page is not the place to render whatever length that turns out to be.
+  // The escaping that makes it safe inside HTML is applied when the page is
+  // assembled below.
   const reason = (description === undefined ? error : `${error}: ${description}`).slice(0, 300)
   response.end('<!doctype html><meta charset="utf-8"><title>AI Shell</title>'
     + '<p style="font:16px system-ui;margin:4rem auto;max-width:32rem;line-height:1.5">'
@@ -213,8 +241,8 @@ function sessionId(subject: string, expiresAt: number): string {
 }
 
 /**
- * Put the sign-in, callback and sign-out routes on the web server, register
- * the verifier, and provide `ctx.oidc`.
+ * Answer the sign-in, callback and sign-out paths, register the verifier, and
+ * provide `ctx.oidc`.
  */
 export function apply(ctx: Context, config: Config): void {
   const issuer = config.issuerUrl.replace(/\/$/u, '')
@@ -225,9 +253,9 @@ export function apply(ctx: Context, config: Config): void {
   /**
    * One flow per origin, once it has been built.
    *
-   * Kept apart from the in-flight builds below because they answer different
-   * questions: this one says "ask this flow something", which a sign-out does,
-   * and a build that has not resolved cannot be asked anything.
+   * Kept apart from the in-flight builds because the two answer different
+   * questions: a built flow can be asked something, which a sign-out does, and
+   * a build that has not resolved cannot be asked anything.
    */
   const flows = new Map<string, SignIn>()
   /** One build per origin, so two clicks in one moment share a flow. */
@@ -246,6 +274,44 @@ export function apply(ctx: Context, config: Config): void {
    * than the honest answer, and there is nothing to fabricate it from.
    */
   let current: Identity | undefined
+
+  /**
+   * The stored bearer token, as it sits between calls.
+   *
+   * Read and written through the credential store rather than a field: the
+   * token outlives the process, and a restart must not lose the one thing a
+   * renewal needs. `undefined` from a read means either "never stored" or
+   * "stored but unreadable", and both mean the same to a caller.
+   */
+  const readStored = (): StoredAccessToken | undefined => {
+    let raw: string | undefined
+    try {
+      raw = credentials.get(accessTokenAccount(issuer))
+    } catch {
+      return undefined
+    }
+    if (raw === undefined) return undefined
+    try {
+      const parsed = JSON.parse(raw) as StoredAccessToken
+      return typeof parsed.token === 'string' && parsed.token.length > 0 ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  const writeStored = (value: StoredAccessToken | undefined): void => {
+    try {
+      if (value === undefined) {
+        credentials.delete(accessTokenAccount(issuer))
+        return
+      }
+      credentials.set(accessTokenAccount(issuer), JSON.stringify(value))
+    } catch {
+      // A store that refused the write leaves the previous value in place. The
+      // caller still receives the token it asked for; only the next read pays.
+    }
+  }
+
 
   /**
    * The flow for the authority this request arrived on, once discovery has answered.
@@ -343,64 +409,84 @@ export function apply(ctx: Context, config: Config): void {
     'aishell-oidc: verifier',
   )
 
-  // **The redirect that makes the login reachable.** The framework refuses an
-  // unauthenticated request for the index with a bare 401, which a person on a
-  // browser reads as a broken application. This listener runs before dispatch
-  // and sends a page request with no session to the sign-in route instead, so
-  // the first thing anybody sees is the issuer's own login.
-  //
-  // Only a page request is redirected. API calls, assets and websocket
-  // upgrades keep the framework's own refusal: a fetch that followed a
-  // redirect would arrive at the issuer's HTML and fail somewhere less legible,
-  // and an upgrade cannot follow one at all.
-  //
-  // **The cookie is checked here without admitting it.** Calling the verifier
-  // would create this request's Peer as a side effect, and the request is about
-  // to be dispatched again — where the framework asks the registry and the
-  // verifier would then return that same Peer. A read that answers "is there a
-  // live session" is all the redirect decision needs.
-  const hasSession = (headers: ConnectionTrustRequest['headers']): boolean => {
-    const value = readCookie(cookieHeader(headers), SESSION_COOKIE)
-    return value !== undefined && decodeSession(value, key, Date.now()) !== undefined
-  }
-
+  /**
+   * This plugin's own paths, answered on the request waterfall.
+   *
+   * ## Why none of them is a route
+   *
+   * Connection's trust fence refuses `Sec-Fetch-Site: cross-site` before any
+   * route is matched, and `auth: 'anonymous'` does not exempt a route — the
+   * fence is applied ahead of the policy. The waterfall runs *before* dispatch,
+   * so a listener here never reaches it.
+   *
+   * **All of them have to be here, and the reason is a chain rather than any
+   * single endpoint.** The issuer redirects the browser to the
+   * callback from its own origin; the callback answers with a redirect to the
+   * application's root; and that root, with no session yet, answers with a
+   * redirect to sign-in. The browser labels the whole navigation cross-site, so
+   * sign-in — reached only through that chain — is refused as well when it is a
+   * route. Sign-out is on the same chain for the same reason: it is reached
+   * from a page the issuer's navigation led to.
+   *
+   * ## The page request with no session
+   *
+   * A request for the index, with no session, is sent to sign-in rather than
+   * left to the framework. The framework answers it with a bare 401, which a
+   * person on a browser reads as a broken application; the first thing anybody
+   * should see is the issuer's own login.
+   *
+   * Only a page request is redirected. An API call, an asset and a websocket
+   * upgrade keep the framework's refusal: a fetch that followed this redirect
+   * would land on the issuer's HTML and fail somewhere less legible, and an
+   * upgrade cannot follow a redirect at all.
+   *
+   * The cookie is *read* here, not admitted: calling the verifier would create
+   * this request's Peer as a side effect, and the request is about to be
+   * dispatched again, where the framework asks the registry itself.
+   *
+   * ## Every other path is left alone
+   *
+   * `next()` is called for anything not named here, so the framework's own
+   * routes — and its fence in front of them — behave exactly as they did before
+   * this plugin was mounted.
+   */
   ctx.on('webserver/request', async (request, response, next) => {
-    const method = request.method ?? 'GET'
     const url = new URL(request.url ?? '/', 'http://dsh.invalid')
-    const acceptsHtml = (request.headers.accept ?? '').includes('text/html')
-    if (method !== 'GET' || !acceptsHtml) { await next(); return }
-    if (url.pathname !== '/' && !url.pathname.endsWith('.html')) { await next(); return }
-    if (hasSession(request.headers)) { await next(); return }
-    redirect(response, SIGN_IN_PATH)
-  })
+    const method = request.method ?? 'GET'
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: SIGN_IN_PATH,
-    auth: 'anonymous',
-    handler: async (request, response) => {
+    if (url.pathname === SIGN_IN_PATH) {
+      if (method !== 'GET') {
+        response.writeHead(405, { 'cache-control': 'no-store', allow: 'GET' }).end()
+        return
+      }
       const started = await signInFor(request)
       if (started === undefined) {
         refuse(response, 503, 'issuer_unreachable')
         return
       }
       redirect(response, started.start().authorizeUrl)
-    },
-  }), 'aishell-oidc: sign-in route')
+      return
+    }
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: CALLBACK_PATH,
-    auth: 'anonymous',
-    handler: async (request, response) => {
+    if (url.pathname === CALLBACK_PATH) {
+      if (method !== 'GET') {
+        response.writeHead(405, { 'cache-control': 'no-store', allow: 'GET' }).end()
+        return
+      }
       const started = await signInFor(request)
       if (started === undefined) {
         refuse(response, 503, 'issuer_unreachable')
         return
       }
-      const url = new URL(request.url ?? '/', 'http://dsh.invalid')
       const finished = await started.finish(url.searchParams)
       if (!finished.ok) {
+        // **Logged, because the page cannot carry the reason.** The person sees
+        // "Sign-in failed (state_mismatch)" and nothing more; why it mismatched —
+        // a restart between the halves of the flow, a callback that reached
+        // a different port — is only visible in the operator's log.
+        ctx.logger('aishell-oidc').warn(
+          `callback refused: ${finished.error}${finished.description === undefined ? '' : ` (${finished.description})`}`,
+        )
         // 401: the person is not signed in, and the page says why. A 5xx would
         // claim this server broke, and every one of these is the issuer's or
         // the person's answer.
@@ -410,19 +496,74 @@ export function apply(ctx: Context, config: Config): void {
       const session = finished.session
       const id = sessionId(session.subject, session.expiresAt)
       const value = encodeSession(session, id, key)
-      // Back to the application's root. The redirect that started this carried
-      // no `next` parameter: the login here replaces access to the whole
-      // application, so every path a person could have asked for is behind the
-      // same door they have now opened.
-      redirect(response, '/', sessionCookieHeader(value, session.expiresAt, ctx.webServer.protocol === 'https:'))
-    },
-  }), 'aishell-oidc: callback route')
+      ctx.logger('aishell-oidc').info(`signed in as ${session.subject}`)
+      // **The bearer token is stored apart from the session.** They are
+      // different credentials with different audiences and lifetimes: the
+      // session is what this AI Shell admits a browser with, and the token is
+      // what the issuer's own services admit this AI Shell with. Only the token
+      // is persisted, because it is the one that has to outlive a restart — the
+      // session cookie lives on the person's browser.
+      if (finished.accessToken !== undefined) {
+        const stored: StoredAccessToken = {
+          token: finished.accessToken.token,
+          ...(finished.accessToken.expiresAt === undefined ? {} : { expiresAt: finished.accessToken.expiresAt }),
+          ...(finished.refreshToken === undefined ? {} : { refreshToken: finished.refreshToken }),
+        }
+        try {
+          credentials.set(accessTokenAccount(issuer), JSON.stringify(stored))
+        } catch {
+          // **A store that refused the write does not fail the sign-in.**
+          // The person is signed in either way; what is lost is the ability to
+          // call the issuer's other services until they sign in again. Failing
+          // here would throw away a session that was already granted.
+          ctx.logger('aishell-oidc').warn('the access token could not be stored')
+        }
+      }
+      // **A page that navigates on, rather than a redirect to the root.**
+      //
+      // A `303 Location: /` here would be followed as part of the issuer's
+      // navigation, so the request for the root still carries
+      // `Sec-Fetch-Site: cross-site` — and the trust fence refuses that before
+      // the application is reached. The fence is inside the framework's own
+      // dispatch, which the waterfall's `next()` delegates to, so no listener
+      // here can pass a cross-site request through it.
+      //
+      // A same-origin page that replaces its own location starts a *new*
+      // navigation, labelled `same-origin`, and that one the framework admits.
+      // The cookie is set on this response, which the page's own request then
+      // carries — `Lax` sends it on the top-level navigation that loaded this
+      // page.
+      response.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'",
+        'set-cookie': sessionCookieHeader(value, session.expiresAt, ctx.webServer.protocol === 'https:'),
+      })
+      response.end('<!doctype html><meta charset="utf-8"><title>AI Shell</title>'
+        + '<script>location.replace("/")</script>')
+      return
+    }
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: SIGN_OUT_PATH,
-    auth: 'anonymous',
-    handler: async (request, response) => {
+    if (url.pathname === SIGN_OUT_PATH) {
+      if (method !== 'GET') {
+        response.writeHead(405, { 'cache-control': 'no-store', allow: 'GET' }).end()
+        return
+      }
+      // **A cross-site navigation is refused here, because no outer layer
+      // does it.** This endpoint answers on the waterfall, so the trust fence
+      // that would have refused such a request never sees it, and the cookie
+      // is `SameSite=Lax` — which *does* travel on a cross-site top-level GET.
+      // Without this check, any page could sign a person out with an `<img>`.
+      //
+      // `same-site` rather than only `same-origin`: the check is about which
+      // *site* started the navigation, and a same-site one came from this
+      // application.
+      const site = request.headers['sec-fetch-site']
+      if (site !== undefined && site !== 'same-origin' && site !== 'same-site' && site !== 'none') {
+        response.writeHead(403, { 'cache-control': 'no-store' }).end()
+        return
+      }
       const value = readCookie(cookieHeader(request.headers), SESSION_COOKIE)
       const decoded = value === undefined ? undefined : decodeSession(value, key, Date.now())
       if (decoded !== undefined) {
@@ -431,27 +572,59 @@ export function apply(ctx: Context, config: Config): void {
         if (held !== undefined) await held.dispose()
       }
       // **Nothing is awaited here, and that is deliberate.** A sign-out is the one
-// request a person makes when they want to stop being signed in; waiting on a
-// discovery fetch that happens to be in flight — up to ten seconds — would
-// hold the redirect behind a network round trip that cannot change the answer.
-// The flow is only asked whether it has a pending authorization to drop, and a
-// flow still being built has none.
+      // request a person makes when they want to stop being signed in; waiting on
+      // a discovery fetch that happens to be in flight — up to ten seconds — would
+      // hold the redirect behind a network round trip that cannot change the answer.
       const origin = originOf(request, ctx.webServer.protocol)
-      if (origin !== undefined) flows.get(origin)?.cancel()
-      current = undefined
+      // **Both of these act only for the session that asked.** A request with no
+      // cookie reaches this anonymous endpoint too, and it has no business
+      // ending a pending authorization or clearing the actor of the person who
+      // *is* signed in. There is one process-wide `current`, so an
+      // unconditional clear here would let any caller strip the attribution off
+      // the next record.
+      if (decoded !== undefined) {
+        if (origin !== undefined) flows.get(origin)?.cancel()
+        current = undefined
+        // **The bearer token goes with the session.** It is the credential a
+        // caller presents to the issuer's other services, and a sign-out that
+        // left it in the store would keep `accessToken()` answering after the
+        // person asked to stop being signed in — the session would be gone
+        // from this AI Shell while the token still worked everywhere else.
+        writeStored(undefined)
+      }
       const protocol = ctx.webServer.protocol
       const endSession = config.endSessionOnSignOut ? endSessions.get(origin ?? '') : undefined
       const target = endSession === undefined || origin === undefined
         ? '/'
         : (() => {
           const url = new URL(endSession)
+          // **`client_id` is what makes `post_logout_redirect_uri` mean
+          // anything.** The issuer validates the redirect only for a named
+          // client; without one it falls back to its own default and this
+          // parameter is silently dropped — the browser then lands wherever
+          // that default points, which for a provider that configured none is
+          // an empty `Location`.
+          url.searchParams.set('client_id', config.clientId)
           url.searchParams.set('post_logout_redirect_uri', `${origin}/`)
           return url.href
         })()
       redirect(response, target, clearedCookieHeader(protocol === 'https:'))
-    },
-  }), 'aishell-oidc: sign-out route')
+      return
+    }
 
+    // The index, or a document, with no session: show the login instead of the
+    // framework's bare 401.
+    const wantsPage = method === 'GET' && (request.headers.accept ?? '').includes('text/html')
+    if (wantsPage && (url.pathname === '/' || url.pathname.endsWith('.html'))) {
+      const cookie = readCookie(cookieHeader(request.headers), SESSION_COOKIE)
+      if (cookie === undefined || decodeSession(cookie, key, Date.now()) === undefined) {
+        redirect(response, SIGN_IN_PATH)
+        return
+      }
+    }
+
+    await next()
+  })
   // The service the audit trail reads. It answers for the person whose request
   // is being served — the most recent verified cookie — which is what a
   // request-scoped actor means in every other surface here.
@@ -461,7 +634,98 @@ export function apply(ctx: Context, config: Config): void {
   //
   // The disposer is the context's: Cordis withdraws a service when the fiber
   // that provided it unloads, which is the same fiber this effect belongs to.
-  void new Oidc(ctx, () => current)
+  /**
+   * The stored bearer token, renewed when it has expired.
+   *
+   * ## Why a renewal is serialized
+   *
+   * This issuer rotates on every refresh and treats a re-presented token as a
+   * replay, revoking the whole authorisation family when it sees one. Two
+   * concurrent renewals would therefore not merely race — the loser's replay
+   * would end the session both callers were trying to keep. One in-flight
+   * promise, shared by every caller, is the only shape that is safe against
+   * that.
+   *
+   * ## Why an expired token with no refresh token reads as absent
+   *
+   * The issuer said when the token stops working. Handing it out anyway turns
+   * a stale credential into a 401 from the resource server, which reads like a
+   * permissions problem and sends the person looking in the wrong place.
+   *
+   * ## Why a token with no stated expiry is handed out rather than renewed
+   *
+   * The issuer is allowed to publish no `expires_in`. Guessing an expiry and
+   * renewing on every call would hammer the token endpoint, and — with this
+   * issuer's rotation rule — every one of those renewals is another chance to
+   * trip the replay detector. Handing the token out instead costs at most one
+   * 401 from the resource server, which names the real problem.
+   */
+  let renewing: Promise<StoredAccessToken | undefined> | undefined
+
+  const refreshEndpoint = async (): Promise<string | undefined> => {
+    try {
+      return (await discovery.get()).tokenEndpoint
+    } catch (error) {
+      ctx.logger('aishell-oidc').warn(
+        `discovery of ${issuer} failed while renewing a token: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  const renew = async (stored: StoredAccessToken): Promise<StoredAccessToken | undefined> => {
+    if (stored.refreshToken === undefined) return undefined
+    const endpoint = await refreshEndpoint()
+    if (endpoint === undefined) return undefined
+    try {
+      const renewed = await refreshAccessToken(endpoint, config.clientId, stored.refreshToken)
+      const now = Date.now()
+      const next: StoredAccessToken = {
+        token: renewed.accessToken,
+        // **The rotated token replaces the presented one.** Keeping the old
+        // value would make the next renewal a replay.
+        ...(renewed.refreshToken === undefined
+          ? (stored.refreshToken === undefined ? {} : { refreshToken: stored.refreshToken })
+          : { refreshToken: renewed.refreshToken }),
+        ...(renewed.expiresIn === undefined ? {} : { expiresAt: now + renewed.expiresIn * 1000 }),
+      }
+      writeStored(next)
+      return next
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error)
+      // **Whether the pair survives depends on whether the issuer answered.**
+      //
+      // A refusal — `invalid_grant` and the like — means the refresh token is
+      // dead: it expired, the grant was revoked, or a replay already ended the
+      // family. Presenting it again would fail the same way, or end whatever
+      // was left, so it is dropped and the caller is told the token is gone.
+      //
+      // A request that never reached the issuer proves nothing about the token.
+      // Dropping it there would throw away a good chain over one bad minute of
+      // network, and force a sign-in that was not needed. It stays, and the
+      // next call tries again.
+      const refused = !(error instanceof TokenRequestError) || error.kind !== 'unreached'
+      ctx.logger('aishell-oidc').warn(
+        `the access token could not be renewed${refused ? '' : ' (the request never reached the issuer; keeping it)'}: ${said}`,
+      )
+      if (refused) writeStored(undefined)
+      return undefined
+    }
+  }
+
+  const readStoredToken = async (): Promise<AccessToken | undefined> => {
+    const stored = readStored()
+    if (stored === undefined) return undefined
+    if (stored.expiresAt === undefined || stored.expiresAt > Date.now()) {
+      return { token: stored.token, ...(stored.expiresAt === undefined ? {} : { expiresAt: stored.expiresAt }) }
+    }
+    renewing ??= renew(stored).finally(() => { renewing = undefined })
+    const renewed = await renewing
+    if (renewed === undefined) return undefined
+    return { token: renewed.token, ...(renewed.expiresAt === undefined ? {} : { expiresAt: renewed.expiresAt }) }
+  }
+
+  void new Oidc(ctx, () => current, readStoredToken)
 }
 
 export type { Session } from './session.ts'

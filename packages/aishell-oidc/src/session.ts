@@ -15,8 +15,21 @@
  *
  * The subject and the display fields, the expiry, and nothing that grants
  * anything: reaching a target is still the target's own credential. The
- * cookie is `HttpOnly` and `SameSite=Strict`, because no script on the page has
- * any use for it and a cross-site request has no business carrying it.
+ * cookie is `HttpOnly`, so no script can read it, and `SameSite=Lax`, which is
+ * the only attribute that lets the sign-in complete.
+ *
+ * **`Lax`, so a person who follows a link to the application stays signed in.**
+ * Opening the application from somewhere else — a link pasted into a chat, a
+ * bookmark on another site — is a cross-site top-level navigation. `Strict`
+ * withholds the cookie there, so a signed-in person would be sent back to sign
+ * in for no reason. `Lax` sends it on exactly that kind of navigation and
+ * withholds it everywhere else: no cross-site POST, and no cross-site
+ * subresource request.
+ *
+ * The one thing this exposes — a cross-site GET to sign-out, which `Lax`
+ * would let carry the cookie — is already guarded at that endpoint: it acts
+ * only for a request that carried a *valid* cookie, and a forged navigation
+ * carrying a real one belongs to the person whose browser sent it.
  *
  * ## Why it is signed rather than stored
  *
@@ -184,7 +197,7 @@ export function sessionCookieHeader(value: string, expiresAt: number, secure: bo
     'Path=/',
     `Expires=${new Date(expiresAt).toUTCString()}`,
     'HttpOnly',
-    'SameSite=Strict',
+    'SameSite=Lax',
   ]
   if (secure) attributes.push('Secure')
   return attributes.join('; ')
@@ -192,7 +205,7 @@ export function sessionCookieHeader(value: string, expiresAt: number, secure: bo
 
 /** The header that clears the cookie. */
 export function clearedCookieHeader(secure: boolean): string {
-  const attributes = [`${SESSION_COOKIE}=`, 'Max-Age=0', 'Path=/', 'HttpOnly', 'SameSite=Strict']
+  const attributes = [`${SESSION_COOKIE}=`, 'Max-Age=0', 'Path=/', 'HttpOnly', 'SameSite=Lax']
   if (secure) attributes.push('Secure')
   return attributes.join('; ')
 }
@@ -209,4 +222,28 @@ export function clearedCookieHeader(secure: boolean): string {
  */
 export function signingKeyAccount(issuer: string): string {
   return `oidc/${createHash('sha256').update(issuer).digest('hex').slice(0, 16)}`
+}
+
+/**
+ * The credential-store account one issuer's bearer token lives under.
+ *
+ * A separate account from the signing key, and derived the same way: the two
+ * are different secrets with different lifetimes, and one being replaced must
+ * not disturb the other. Keeping the issuer in the derivation means a second
+ * AI Shell pointed at a different provider reads its own token.
+ *
+ * @param issuer - the configured issuer.
+ * @returns the account name for the credential store.
+ */
+export function accessTokenAccount(issuer: string): string {
+  return `oidc-token/${createHash('sha256').update(issuer).digest('hex').slice(0, 16)}`
+}
+
+/** What the credential store holds for one issuer's bearer token. */
+export interface StoredAccessToken {
+  readonly token: string
+  /** Absolute expiry in milliseconds, when the issuer published one. */
+  readonly expiresAt?: number
+  /** The refresh token that renews it, when `offline_access` was granted. */
+  readonly refreshToken?: string
 }

@@ -116,7 +116,18 @@ export class SignIn {
    * @returns the session the browser should hold, or the refusal to show.
    */
   async finish(params: URLSearchParams): Promise<
-    | { readonly ok: true; readonly session: Session }
+    | {
+      readonly ok: true
+      readonly session: Session
+      /**
+       * The bearer token for the issuer's own services, when one was issued.
+       *
+       * Returned rather than stored: this class owns the flow, and where a
+       * credential lives is the plugin's decision, not the state machine's.
+       */
+      readonly accessToken?: { readonly token: string; readonly expiresAt?: number }
+      readonly refreshToken?: string
+    }
     | { readonly ok: false; readonly error: string; readonly description?: string }
   > {
     const pending = this.pending
@@ -181,7 +192,18 @@ export class SignIn {
     }
     const expiresAt = this.now() + this.config.lifetimeMs
     const identity = identityOf(claims, this.config.issuer, expiresAt)
-    return { ok: true, session: identity }
+    // The access token's own lifetime is the issuer's answer, not this AI
+    // Shell's session length: the two are independent, and conflating them
+    // would present a token the resource server has already stopped accepting.
+    const accessExpiresAt = tokens.expiresIn === undefined ? undefined : this.now() + tokens.expiresIn * 1000
+    return {
+      ok: true,
+      session: identity,
+      ...(tokens.accessToken === undefined
+        ? {}
+        : { accessToken: { token: tokens.accessToken, ...(accessExpiresAt === undefined ? {} : { expiresAt: accessExpiresAt }) } }),
+      ...(tokens.refreshToken === undefined ? {} : { refreshToken: tokens.refreshToken }),
+    }
   }
 
 }

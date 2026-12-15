@@ -166,7 +166,7 @@ beforeEach(() => {
 function makeKeys(): KeySource {
   const source = new SandboxKeySource({
     baseUrl: 'https://openapi.example.test',
-    readCredentials: () => ({ ak: 'AK1', sk: 'SK1' }),
+    readSession: async () => ({ subject: 'person-1', token: 'token-1' }),
     store: new MemoryBackend(),
     fetchImpl: async () => {
       const key = keys[keyFetches] ?? keys[keys.length - 1] ?? ''

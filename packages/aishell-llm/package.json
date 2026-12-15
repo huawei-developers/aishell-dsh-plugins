@@ -36,7 +36,6 @@
   ],
   "license": "Apache-2.0",
   "dependencies": {
-    "@huaweidevtools/aishell-dsh-credentials-store": "workspace:*",
     "eventsource-parser": "^3.0.0"
   },
   "peerDependencies": {

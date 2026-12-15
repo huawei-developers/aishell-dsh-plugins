@@ -12,9 +12,7 @@ export default defineConfig({
       // a plain string alias matches the prefix and would swallow them into the
       // index module — which resolves (the index exists) and then fails at
       // runtime with an undefined export, the least useful form of this mistake.
-      '@huaweidevtools/aishell-dsh-credentials-store/signer': resolve('./packages/credentials-store/src/signer.ts'),
       '@huaweidevtools/aishell-dsh-credentials-store/accounts': resolve('./packages/credentials-store/src/accounts.ts'),
-      '@huaweidevtools/aishell-dsh-credentials-store/verify': resolve('./packages/credentials-store/src/verify.ts'),
       '@huaweidevtools/aishell-dsh-credentials-store/paths': resolve('./packages/credentials-store/src/paths.ts'),
       '@huaweidevtools/aishell-dsh-credentials-store/scope': resolve('./packages/credentials-store/src/scope.ts'),
       '@huaweidevtools/aishell-dsh-credentials-store': resolve('./packages/credentials-store/src/index.ts'),

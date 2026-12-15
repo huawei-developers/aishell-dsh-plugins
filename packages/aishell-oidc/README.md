@@ -12,8 +12,8 @@ according to an OpenID Connect provider — and registers that answer in
 `connection.authentication`, the registry DSH admits every request through.
 
 Once a browser signs in, everything follows: the API bridge, the exact fetch
-routes, the websocket upgrade and the index page all reach a Peer. None of them
-asks the launch token any more.
+routes, the websocket upgrade and the index page all reach a Peer. Each of them
+is admitted on this session rather than on the process launch token.
 
 ## Configure
 
@@ -23,7 +23,7 @@ asks the launch token any more.
   config:
     issuerUrl: https://login.aishell.openbuildlab.com   # the default
     clientId: aishell-dsh
-    scope: openid email profile
+    scope: openid email profile offline_access
     endSessionOnSignOut: true
     sessionHours: 12
 ```
@@ -32,7 +32,7 @@ asks the launch token any more.
 |---|---|---|
 | `issuerUrl` | `https://login.aishell.openbuildlab.com` | The issuer's identifier. Every endpoint comes from its discovery document. |
 | `clientId` | `aishell-dsh` | The client registered with the issuer. Must match the `client_id` of the row registered there. |
-| `scope` | `openid email profile` | `openid` is added when the configured value omits it. |
+| `scope` | `openid email profile offline_access` | `openid` is added when the configured value omits it. `offline_access` is what makes the bearer token renewable — drop it and `accessToken()` starts answering `undefined` an hour after sign-in. |
 | `endSessionOnSignOut` | `true` | Send the browser to the issuer's end-session endpoint on sign-out, when it publishes one. |
 | `sessionHours` | `12` | How long one signed-in session lasts. |
 
@@ -55,16 +55,43 @@ is a secret everybody holds, and this package deliberately does not accept one.
 | `/aishell/oidc/callback` | Verifies the ID token, signs a session cookie, returns the browser to the application. |
 | `/aishell/oidc/sign-out` | Clears the session here, then optionally at the issuer. |
 
-A page request with no session is redirected from `/` to the sign-in route, so
-the first thing a person sees is the issuer's own login rather than a bare 401.
-API calls and upgrades keep the framework's refusal instead: a fetch that
-followed a redirect would land on the issuer's HTML, and an upgrade cannot
-follow one.
+A page request with no session is redirected from `/` to sign-in, so the first
+thing a person sees is the issuer's own login rather than a bare 401. API calls
+and upgrades keep the framework's refusal instead: a fetch that followed a
+redirect would land on the issuer's HTML, and an upgrade cannot follow one.
+
+### Why none of these is a route
+
+All three paths — and the redirect from `/` — are answered on the
+`webserver/request` waterfall, never through `webServer.register`. Connection's
+trust fence refuses a request carrying `Sec-Fetch-Site: cross-site` before any
+route is matched, and `auth: 'anonymous'` does not exempt a route: the fence is
+applied ahead of the policy.
+
+Every one of them lies on the same navigation chain. The issuer redirects the
+browser to the callback from its own origin; the callback navigates to the
+application; the application sends a session-less page to sign-in. The browser
+labels that whole chain cross-site. A callback registered as a route answers
+403 on every real sign-in — after the issuer has already spent the
+authorization code.
+
+The waterfall runs ahead of dispatch, so a listener that answers there never
+reaches the fence. Anything it does not answer itself — `next()` — does reach
+it, which is why the callback does not reply with `303 Location: /`: that
+redirect would be followed as part of the issuer's navigation and refused.
+It answers with a same-origin page that replaces its own location instead.
 
 ## The credential the browser holds
 
-A session signed by this plugin — `HttpOnly`, `SameSite=Strict`, `Secure` when
+A session signed by this plugin — `HttpOnly`, `SameSite=Lax`, `Secure` when
 the listener serves TLS, name `aishell-oidc-session`.
+
+`Lax` rather than `Strict`: the cookie is minted on the issuer's redirect, and
+the page that response serves immediately navigates to the application. That
+navigation started at the issuer's site, so `Strict` withholds the cookie and
+the application would be served without a session. `Lax` sends it on top-level
+navigations only; cross-site POSTs and subresource requests still never carry
+it.
 
 The issuer's ID token is verified once, at the exchange: signature against the
 issuer's published keys, then `iss`, `aud`, `exp`/`iat`, and the `nonce` this
@@ -72,6 +99,32 @@ plugin sent. It is **not** what the browser keeps. It lives an hour, it is not
 revocable by this AI Shell, and re-verifying it on every request would put the
 issuer in this server's request path. The session this plugin signs instead
 expires on `sessionHours` and a sign-out clears it immediately.
+
+## The bearer token, for the issuer's other services
+
+A person who signs in here is also authorised to the issuer's own resource
+servers. `ctx.oidc.accessToken()` answers with that credential:
+
+```ts
+const token = await ctx.get('oidc')?.accessToken()
+// token.token     → present as `Authorization: Bearer <token.token>`
+// token.expiresAt → milliseconds, or absent when the issuer stated none
+```
+
+It is stored in the credential store, because it outlives the process, and it
+is cleared on sign-out. An expired token is renewed with the refresh token
+grant before it is returned.
+
+**Renewal is serialized, and that is not an optimisation.** This issuer rotates
+on every refresh and treats a re-presented token as a replay, revoking the whole
+authorisation family when it sees one. Two concurrent renewals would not merely
+race — the loser's replay would end the session both callers were trying to
+keep. Every caller shares one in-flight renewal.
+
+The chain is long-lived but it is not eternal: the refresh token lives 30 days
+and is replaced on each use, a refused renewal is reported rather than retried
+(the pair is dropped from the store at that point), and the person or an
+administrator can revoke it at the issuer at any moment.
 
 ## What it does not touch
 

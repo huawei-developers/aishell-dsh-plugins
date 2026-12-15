@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { join } from 'node:path'
-import { clearCredentials, readStoredPair, writeHuaweiCloud } from '../src/accounts.ts'
+import { FOREVER_EXPIRY, clearCredentials, readE2BKey, writeE2BKey } from '../src/accounts.ts'
 import { tmpdir } from 'node:os'
 import { mkdtempSync } from 'node:fs'
 import { KEYRING_SERVICE, CREDENTIALS_FILE_NAME } from '../src/scope.ts'
@@ -829,69 +829,69 @@ describe('a locked keyring, a person retyping, and a restart', () => {
 
   it('shows the account name while the keychain is locked, if a file copy exists', () => {
     const dir = mkdtempSync(join(tmpdir(), 'aishell-story-a-'))
-    // A previous failover left the pair in the file.
+    // A previous failover left the record in the file.
     const seeding = new FingerprintBackend({ credentialsDir: dir })
-    writeHuaweiCloud(seeding, { ak: 'FILE-AK', sk: 'FILE-SK' })
+    writeE2BKey(seeding, { api_key: 'FILE-KEY', expired_at: FOREVER_EXPIRY })
 
     deny = true
     const store = createCredentialsStore({ credentialsDir: dir })
 
-    // Reads route to the file, so the pair is available: the chip shows a name.
-    expect(readStoredPair(store)?.ak).toBe('FILE-AK')
+    // Reads route to the file, so the record is available.
+    expect(readE2BKey(store)?.api_key).toBe('FILE-KEY')
     expect(keyringRefused()).toBe(true)
   })
 
-  it('shows nothing when neither backend has a pair, and a retype lands in the file', () => {
+  it('reads nothing when neither backend has a record, and a write lands in the file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'aishell-story-b-'))
     deny = true
     const store = createCredentialsStore({ credentialsDir: dir })
 
-    // Nothing anywhere: the chip says "not configured", which is the truth.
-    expect(readStoredPair(store)).toBeUndefined()
+    // Nothing anywhere.
+    expect(readE2BKey(store)).toBeUndefined()
 
-    // The person opens the form and saves. That must work WITHOUT touching the
-    // keychain again — the latch is what keeps the unlock prompt from returning.
-    expect(() => { writeHuaweiCloud(store, { ak: 'TYPED-AK', sk: 'TYPED-SK' }) }).not.toThrow()
-    expect(readStoredPair(store)?.ak).toBe('TYPED-AK')
+    // A write must work WITHOUT touching the keychain again — the latch is what
+    // keeps the unlock prompt from returning.
+    expect(() => { writeE2BKey(store, { api_key: 'TYPED-KEY', expired_at: FOREVER_EXPIRY }) }).not.toThrow()
+    expect(readE2BKey(store)?.api_key).toBe('TYPED-KEY')
     expect(keychain.has('aishell-credential')).toBe(false)
 
     // And it survives a restart, which is where the fallback matters.
     __clearKeyringRefusal()
     deny = false
     const after = createCredentialsStore({ credentialsDir: dir })
-    expect(readStoredPair(after)?.ak).toBe('TYPED-AK')
+    expect(readE2BKey(after)?.api_key).toBe('TYPED-KEY')
   })
 
   it('hands authority back to the keyring once it works again', () => {
     const dir = mkdtempSync(join(tmpdir(), 'aishell-story-c-'))
-    // The keychain holds the credential from before the lock.
+    // The keychain holds the record from before the lock.
     const direct = new KeyringBackend()
-    writeHuaweiCloud(direct, { ak: 'KEYRING-AK', sk: 'KEYRING-SK' })
+    writeE2BKey(direct, { api_key: 'KEYRING-KEY', expired_at: FOREVER_EXPIRY })
 
     deny = true
     const locked = createCredentialsStore({ credentialsDir: dir })
-    writeHuaweiCloud(locked, { ak: 'FILE-AK', sk: 'FILE-SK' })
-    expect(readStoredPair(locked)?.ak).toBe('FILE-AK')
+    writeE2BKey(locked, { api_key: 'FILE-KEY', expired_at: FOREVER_EXPIRY })
+    expect(readE2BKey(locked)?.api_key).toBe('FILE-KEY')
 
     // Restart with the keychain unlocked. The file write was the LATER one, so
     // it wins — the precedence rule, exercised across a restart boundary.
     __clearKeyringRefusal()
     deny = false
     const store = createCredentialsStore({ credentialsDir: dir })
-    expect(readStoredPair(store)?.ak).toBe('FILE-AK')
+    expect(readE2BKey(store)?.api_key).toBe('FILE-KEY')
 
-    // Saving again through the healthy keychain is what hands authority back:
+    // Writing again through the healthy keychain is what hands authority back:
     // the shadow is purged by the same call.
-    writeHuaweiCloud(store, { ak: 'NEW-KEYRING-AK', sk: 'NEW-SK' })
-    expect(readStoredPair(store)?.ak).toBe('NEW-KEYRING-AK')
+    writeE2BKey(store, { api_key: 'NEW-KEYRING-KEY', expired_at: FOREVER_EXPIRY })
+    expect(readE2BKey(store)?.api_key).toBe('NEW-KEYRING-KEY')
     // The keyring entry is the encoded bundle, so its CONTENT is asserted by
     // reading it back through a store bound to that keyring alone.
     const directAgain = new KeyringBackend()
-    expect(readStoredPair(directAgain)?.ak).toBe('NEW-KEYRING-AK')
+    expect(readE2BKey(directAgain)?.api_key).toBe('NEW-KEYRING-KEY')
 
     // And a clear removes both, so nothing comes back.
     clearCredentials(store)
-    expect(readStoredPair(store)).toBeUndefined()
+    expect(readE2BKey(store)).toBeUndefined()
     expect(keychain.has('aishell-credential')).toBe(false)
   })
 })

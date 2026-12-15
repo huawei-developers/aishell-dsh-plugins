@@ -15,10 +15,7 @@
  * JSON bundle encoded as base64:
  *
  * ```json
- * {
- *   "huaweicloud": { "access_key": "…", "secret_key": "…", "security_token": "…" },
- *   "aishell_e2b": { "api_key": "…", "expired_at": "…", "ak_fingerprint": "…" }
- * }
+ * { "aishell_e2b": { "api_key": "…", "expired_at": "…", "ak_fingerprint": "…" } }
  * ```
  *
  * One record is what makes a save one operation and a read one consistent
@@ -69,7 +66,6 @@
 
 import { createHash } from 'node:crypto'
 import type { CredentialsStore } from './index.ts'
-import type { SignCredentials } from './signer.ts'
 
 /**
  * The one store entry holding every credential this repo manages.
@@ -80,32 +76,25 @@ import type { SignCredentials } from './signer.ts'
 export const CREDENTIAL_ACCOUNT = 'aishell-credential'
 
 /**
- * The per-field account names a store may still hold beside the bundle.
+ * The per-field account names an earlier release wrote, and which this one
+ * removes on first read.
  *
- * These are the read-side names of a store written field-by-field instead of
- * as one record. {@link readCredentials} folds them into
- * {@link CREDENTIAL_ACCOUNT} on first read, so a machine that holds them keeps
- * working; nothing writes them.
- *
- * The order is the order the migration reads them: access key, secret key,
- * token.
+ * They held a Huawei Cloud AK/SK pair. Nothing presents such a pair now — the
+ * AI Shell authenticates through the identity provider — so these entries are
+ * deleted rather than folded into {@link CREDENTIAL_ACCOUNT}: carrying them
+ * forward would preserve a credential no code path can use. The name is still
+ * exported because {@link clearCredentials} has to remove the same entries from
+ * a store that was never read.
  */
 export const LEGACY_ACCOUNTS = ['HW_ACCESS_KEY', 'HW_SECRET_KEY', 'HW_SECURITY_TOKEN'] as const
 
 /**
- * The standalone e2b key entry, beside the per-field names above.
+ * The standalone e2b key entry an earlier release wrote.
  *
- * Folded into the bundle by {@link readCredentials}, for the same reason: a
- * store written before the bundle existed keeps working. Nothing writes it.
+ * Folded into the bundle by {@link readCredentials}, so a store written before
+ * the bundle existed keeps its key. Nothing writes it.
  */
 export const LEGACY_E2B_ACCOUNT = 'AISHELL_E2B_API_KEY'
-
-/** The Huawei Cloud pair, as the bundle stores it. Snake-case on disk. */
-export interface HuaweiCloudSection {
-  readonly access_key: string
-  readonly secret_key: string
-  readonly security_token?: string
-}
 
 /**
  * An e2b API key, as the bundle stores it.
@@ -124,9 +113,8 @@ export interface E2BSection {
   readonly ak_fingerprint?: string
 }
 
-/** The whole bundle. Either section may be absent. */
+/** The whole bundle. The e2b section may be absent. */
 export interface CredentialBundle {
-  readonly huaweicloud?: HuaweiCloudSection
   readonly aishell_e2b?: E2BSection
 }
 
@@ -164,15 +152,13 @@ export function decodeBundle(raw: string | undefined): CredentialBundle {
     return {}
   }
   if (parsed === null || typeof parsed !== 'object') return {}
-  const candidate = parsed as { huaweicloud?: unknown, aishell_e2b?: unknown }
-  return {
-    ...(isHuaweiCloudSection(candidate.huaweicloud)
-      ? { huaweicloud: candidate.huaweicloud }
-      : {}),
-    ...(isE2BSection(candidate.aishell_e2b)
-      ? { aishell_e2b: candidate.aishell_e2b }
-      : {}),
-  }
+  // **A `huaweicloud` section written by an earlier release is dropped here.**
+  // Nothing reads it: the AI Shell authenticates through the identity provider,
+  // so a stored AK/SK pair is a credential no code path can present. Leaving it
+  // in the decoded bundle would carry a dead secret through every read and
+  // write.
+  const candidate = parsed as { aishell_e2b?: unknown }
+  return isE2BSection(candidate.aishell_e2b) ? { aishell_e2b: candidate.aishell_e2b } : {}
 }
 
 /** Decode base64, falling back to the raw string when it is already text. */
@@ -192,13 +178,6 @@ function decodeText(raw: string): string | undefined {
 }
 
 /** Whether a decoded field is a usable Huawei Cloud section. */
-function isHuaweiCloudSection(value: unknown): value is HuaweiCloudSection {
-  if (value === null || typeof value !== 'object') return false
-  const section = value as Record<string, unknown>
-  return typeof section.access_key === 'string' && section.access_key !== ''
-    && typeof section.secret_key === 'string' && section.secret_key !== ''
-    && (section.security_token === undefined || typeof section.security_token === 'string')
-}
 
 /** Whether a decoded field is a usable e2b section. */
 function isE2BSection(value: unknown): value is E2BSection {
@@ -230,25 +209,13 @@ export function readCredentials(store: CredentialsStore): CredentialBundle {
 }
 
 /**
- * Merge the per-field entries into one record and remove the old ones.
+ * Remove the per-field entries an earlier release wrote, keeping the e2b key.
  *
  * @param store - the caller's credential store.
- * @returns the merged bundle, or `undefined` when there was nothing to move.
+ * @returns the bundle to use, or `undefined` when there was nothing to move.
  */
 function migrateLegacy(store: CredentialsStore): CredentialBundle | undefined {
-  const ak = store.get(LEGACY_ACCOUNTS[0])
-  const sk = store.get(LEGACY_ACCOUNTS[1])
-  const token = store.get(LEGACY_ACCOUNTS[2])
   const legacyKey = store.get(LEGACY_E2B_ACCOUNT)
-
-  const huaweicloud: HuaweiCloudSection | undefined =
-    ak !== undefined && ak !== '' && sk !== undefined && sk !== ''
-      ? {
-        access_key: ak,
-        secret_key: sk,
-        ...(token === undefined || token === '' ? {} : { security_token: token }),
-      }
-      : undefined
 
   // The standalone entry carries `{ key, expiresAt, akFingerprint }`; it is
   // re-keyed to the bundle's snake-case spelling here. A bare key with no JSON
@@ -256,28 +223,24 @@ function migrateLegacy(store: CredentialsStore): CredentialBundle | undefined {
   // the store gives an unknown expiry.
   const aisleE2B = legacyE2BSection(legacyKey)
 
-  if (huaweicloud === undefined && aisleE2B === undefined) return undefined
-
-  const bundle: CredentialBundle = {
-    ...(huaweicloud === undefined ? {} : { huaweicloud }),
-    ...(aisleE2B === undefined ? {} : { aishell_e2b: aisleE2B }),
+  // **The AK/SK entries are deleted, not carried over.** The AI Shell
+  // authenticates through the identity provider, so folding the pair into the
+  // record would preserve a credential nothing can present. Deleting them is
+  // the migration.
+  for (const account of LEGACY_ACCOUNTS) tryDelete(store, account)
+  if (aisleE2B === undefined) {
+    tryDelete(store, LEGACY_E2B_ACCOUNT)
+    return undefined
   }
 
+  const bundle: CredentialBundle = { aishell_e2b: aisleE2B }
   try {
     store.set(CREDENTIAL_ACCOUNT, encodeBundle(bundle))
   } catch {
-    // Could not write the merged record — leave the per-field entries in place
-    // so the next read retries rather than losing the credentials.
+    // Could not write the merged record — leave the standalone entry in place
+    // so the next read retries rather than losing the key.
     return bundle
   }
-  // The merged record is durable, so the old entries are redundant now. Each
-  // delete is best-effort: a locked keyring rejects deletes as well as writes,
-  // and letting that propagate would make a **successful** migration look like
-  // a failed read to the caller. A leftover entry costs nothing — a read
-  // returns the bundle as soon as it exists, and `clearCredentials` removes
-  // these names too — whereas an exception here surfaces as "could not read
-  // credentials" on a store that is fine.
-  for (const account of LEGACY_ACCOUNTS) { tryDelete(store, account) }
   tryDelete(store, LEGACY_E2B_ACCOUNT)
   return bundle
 }
@@ -334,37 +297,6 @@ function tryDelete(store: CredentialsStore, account: string): void {
 }
 
 /**
- * Read the Huawei Cloud pair.
- *
- * AK and SK are read together and treated as one unit: half a pair reads as no
- * credentials rather than an error, so a partially-configured machine gets
- * "authenticate first" instead of a signing failure with no remedy. The
- * SecurityToken is optional and is omitted entirely when absent — an empty
- * string would sign as a third header the gateway then rejects.
- *
- * @param store - the caller's credential store.
- * @returns the pair, or `undefined` when the AK/SK pair is incomplete.
- */
-export function readStoredPair(store: CredentialsStore): SignCredentials | undefined {
-  const section = readCredentials(store).huaweicloud
-  if (section === undefined) return undefined
-  return {
-    ak: section.access_key,
-    sk: section.secret_key,
-    ...(section.security_token === undefined ? {} : { securityToken: section.security_token }),
-  }
-}
-
-/**
- * Whether a complete Huawei Cloud pair is stored.
- *
- * @param store - the caller's credential store.
- */
-export function hasStoredPair(store: CredentialsStore): boolean {
-  return readStoredPair(store) !== undefined
-}
-
-/**
  * Read the stored e2b key.
  *
  * @param store - the caller's credential store.
@@ -396,28 +328,6 @@ export function updateCredentials(
   if (next === undefined) return current
   store.set(CREDENTIAL_ACCOUNT, encodeBundle(next))
   return next
-}
-
-/**
- * Store the Huawei Cloud pair, replacing whatever is there.
- *
- * One write, so the pair can never be left half-replaced. A save without a
- * token removes a stored one: a token belongs to the credential set that
- * carried it, and inheriting a stale one would sign the next request with
- * someone else's session.
- *
- * @param store - the caller's credential store.
- * @param credentials - the verified pair.
- */
-export function writeHuaweiCloud(store: CredentialsStore, credentials: SignCredentials): void {
-  updateCredentials(store, current => ({
-    ...current,
-    huaweicloud: {
-      access_key: credentials.ak,
-      secret_key: credentials.sk,
-      ...(credentials.securityToken === undefined ? {} : { security_token: credentials.securityToken }),
-    },
-  }))
 }
 
 /**

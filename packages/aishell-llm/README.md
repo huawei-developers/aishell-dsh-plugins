@@ -70,7 +70,7 @@ dsh plugin --profile <name> add @huaweidevtools/aishell-dsh-base
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `baseUrl` | `string?` | `https://openai.aishell.openbuildlab.com/v1` | Chat API base URL. `/chat/completions` and `/models` are appended, so a base carrying its own path segment is signed and requested in full. |
+| `baseUrl` | `string?` | `https://openai.aishell.openbuildlab.com` | Chat API base URL, with no `/v1`. `/chat/completions` and `/models` are appended directly, so a base carrying its own path segment would put every request one segment deeper than the route. |
 | `requestImagePixelBudget` | `number?` | `4194304` | Total-pixel cap one request image is scaled into. |
 | `requestImageMaxBytes` | `number?` | `1048576` | Encoded-byte target for one request image. |
 | `maxRequestImageBytes` | `number?` | `20971520` | Accumulated base64 image bytes one request accepts before the oldest images must be offloaded. |

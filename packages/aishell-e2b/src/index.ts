@@ -43,7 +43,7 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 
 import { SandboxClient } from './client.ts'
-import { openCredentialStore, readCredentials } from './credentials.ts'
+import { openCredentialStore } from './credentials.ts'
 import { SandboxKeySource } from './sandbox-key.ts'
 import { SandboxRegistry } from './sandbox-registry.ts'
 import { registerSandboxTools, type SessionDirectories } from './tools.ts'
@@ -104,7 +104,16 @@ export function apply(ctx: Context, config: Config): void {
   // wire disagreeing until the next restart.
   const keys = new SandboxKeySource({
     baseUrl: config.apiBaseUrl.get(),
-    readCredentials: () => readCredentials(store),
+    // **The key service is told which person is asking**, and the key it returns
+    // belongs to that person. `ctx.get` rather than an import, so this plugin
+    // mounts on an AI Shell without the OIDC plugin and answers "not signed in"
+    // when asked.
+    readSession: async () => {
+      const token = await ctx.get('oidc')?.accessToken()
+      const identity = ctx.get('oidc')?.identity()
+      if (token === undefined || identity === undefined) return undefined
+      return { subject: identity.subject, token: token.token }
+    },
     // The key is a stored credential rather than process state, so a restart
     // reuses it instead of creating another — which would be a new tenant, and
     // would orphan every sandbox made under the old one.

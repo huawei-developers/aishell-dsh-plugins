@@ -1,44 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { LlmError, createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { CredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
-
-// In-memory keyring, injected below.
-//
-// This MUST go through `__setKeyringModule`, not `vi.mock('@napi-rs/keyring')`.
-// KeyringBackend loads the native module with `createRequire(import.meta.url)`,
-// which vi.mock cannot intercept — a mocked module name is simply ignored and
-// the real keyring is used, so the fixtures below would be written into the
-// developer's actual OS keyring and destroy their stored credentials. That is
-// not hypothetical: it happened.
-const { keyringStore } = vi.hoisted(() => ({ keyringStore: new Map<string, string>() }))
-
-class MockEntry {
-  constructor(private readonly service: string, private readonly account: string) {}
-  private key(): string { return `${this.service}:${this.account}` }
-  setPassword(value: string): void { keyringStore.set(this.key(), value) }
-  getPassword(): string | null { return keyringStore.get(this.key()) ?? null }
-  deletePassword(): void { keyringStore.delete(this.key()) }
-}
 
 // Mock fetch
 const fetchMock = vi.fn()
 vi.stubGlobal('fetch', fetchMock)
 
-const { createCredentialsStore, __setKeyringModule, __clearKeyringRefusal } = await import('@huaweidevtools/aishell-dsh-credentials-store')
 const { GatewayAdapter } = await import('../src/adapter.ts')
 
 /** The adapter's instance type; the destructured class is a value, not a type. */
 type GatewayAdapter = InstanceType<typeof GatewayAdapter>
-
-// Inject before any KeyringBackend is constructed.
-__setKeyringModule({ Entry: MockEntry })
-
-// `vitest.setup.ts` runs first and seals the real keyring with an `Entry` that
-// throws, which latches the process-wide refusal before this file's mock is
-// installed. Clearing it here is what makes this spec's own in-memory keyring
-// reachable — the same reset every spec that installs its own backend needs.
-__clearKeyringRefusal()
 
 const BASE_URL = 'https://test.example.com/v2'
 
@@ -51,21 +22,19 @@ function makeAdapter(opts?: {
   resolveAttachments?: () => unknown
   maxRequestImageBytes?: number
   baseUrl?: () => string
-  /** A store this test owns, so it can rotate the account mid-test. */
-  keyring?: CredentialsStore
   /** Observe catalog-change notifications. */
   onCatalogChanged?: () => void
   /** Observe the adapter's reports about unusable catalog entries. */
   warn?: (message: string) => void
 }): GatewayAdapter {
-  const keyring = opts?.keyring ?? createCredentialsStore()
-  if (!opts?.noCredentials && opts?.keyring === undefined) {
-    keyring.set('HW_ACCESS_KEY', 'test-ak')
-    keyring.set('HW_SECRET_KEY', 'test-sk')
-  }
+  // `noCredentials` means "nobody is signed in", which the adapter reports as
+  // MISSING_CREDENTIAL.
+  const resolveAccessToken = opts?.noCredentials
+    ? async () => undefined
+    : async () => ({ token: 'test-access-token' })
   return new GatewayAdapter({
     resolveBaseUrl: opts?.baseUrl ?? (() => BASE_URL),
-    keyring,
+    resolveAccessToken,
     resolveImageBudget: () => IMAGE_BUDGET,
     resolveMaxRequestImageBytes: () => opts?.maxRequestImageBytes ?? MAX_REQUEST_IMAGE_BYTES,
     ...(opts?.resolveAttachments === undefined
@@ -74,17 +43,6 @@ function makeAdapter(opts?: {
     ...(opts?.onCatalogChanged === undefined ? {} : { onCatalogChanged: opts.onCatalogChanged }),
     ...(opts?.warn === undefined ? {} : { warn: opts.warn }),
   })
-}
-
-/** An in-memory store a test can write to, with no machine state behind it. */
-function ownStore(credentials: Record<string, string> = {}): CredentialsStore {
-  const entries = new Map(Object.entries(credentials))
-  return {
-    get: (account: string) => entries.get(account),
-    has: (account: string) => entries.has(account),
-    set: (account: string, value: string) => { entries.set(account, value) },
-    delete: (account: string) => { entries.delete(account) },
-  }
 }
 
 /** Build a fake SSE ReadableStream from data payloads. */
@@ -160,11 +118,10 @@ describe('GatewayAdapter — providerInfo / resolveModel', () => {
 
 describe('GatewayAdapter — listModels', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
   })
 
-  it('GETs /models with AK/SK signing, passes modalities', async () => {
+  it('GETs /models with the signed-in bearer token, passes modalities', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -184,8 +141,9 @@ describe('GatewayAdapter — listModels', () => {
     const [url, init] = fetchMock.mock.calls[0]!
     expect(String(url)).toBe(`${BASE_URL}/models`)
     expect(init.method).toBe('GET')
-    // Authorization must be SDK-HMAC-SHA256, not Bearer
-    expect(init.headers.Authorization).toMatch(/^SDK-HMAC-SHA256 /)
+    // The gateway is told which person is asking.
+    expect(init.headers.authorization).toBe('Bearer test-access-token')
+    expect(init.headers.Authorization).toBeUndefined()
   })
 
   it('prefers the wire name over the id, and falls back to the id without one', async () => {
@@ -229,35 +187,18 @@ describe('GatewayAdapter — listModels', () => {
     expect(absent).toEqual({ provider: 'aishell', id: 'glm-9.9', name: 'glm-9.9' })
   })
 
-  it('signs the full request path, including any segment the base URL carries', async () => {
-    // The signature covers the canonical URI, so signing the relative path
-    // while requesting `base + path` produces a request the gateway rejects.
-    // BASE_URL carries `/v2` precisely so this is exercised; the default
-    // baseUrl carries `/v1` for the same reason.
-    //
-    // Time is frozen because the signed timestamp has second granularity: two
-    // signings in different seconds produce different signatures for identical
-    // input, so without this the comparison would pass or fail by luck.
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-10-13T00:00:00Z'))
-    try {
-      fetchMock.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [{ id: 'glm-5.3-flash', modalities: ['text'], limits: { context_window: 1048576 } }] }),
-      })
-      await makeAdapter().listModels('aishell')
-      const [url, init] = fetchMock.mock.calls[0]!
-      const requestUrl = new URL(String(url))
-      expect(requestUrl.pathname).toBe('/v2/models')
-
-      // Recompute from the request's own URL: byte-identical only when the
-      // signer saw the same method, host, path and body.
-      const { sign } = await import('@huaweidevtools/aishell-dsh-credentials-store/signer')
-      const expected = sign('GET', requestUrl.host, requestUrl.pathname, {}, '', { ak: 'test-ak', sk: 'test-sk' })
-      expect(init.headers.Authorization).toBe(expected.Authorization)
-    } finally {
-      vi.useRealTimers()
-    }
+  it('requests the full path, including any segment the base URL carries', async () => {
+    // A base URL with its own segment must be requested in full rather than
+    // appended to. The route itself carries no prefix, so this test's base
+    // deliberately does — the failure it guards is a base that silently drops
+    // its segment when the request is assembled.
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: [{ id: 'glm-5.3-flash', modalities: ['text'], limits: { context_window: 1048576 } }] }),
+    })
+    await makeAdapter({ baseUrl: () => 'https://gateway.example.com/v2' }).listModels('aishell')
+    const [url] = fetchMock.mock.calls[0]!
+    expect(new URL(String(url)).pathname).toBe('/v2/models')
   })
 
   it('returns empty array on fetch error', async () => {
@@ -277,7 +218,6 @@ describe('GatewayAdapter — listModels', () => {
 
 describe('GatewayAdapter — catalog cache', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
     // A fixed clock for the whole block, so "the catalog went stale" is one
     // explicit step rather than a sleep. Only `Date` is faked: the listing
@@ -308,17 +248,21 @@ describe('GatewayAdapter — catalog cache', () => {
    */
   const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
-  const adapterWith = (current: () => string = () => 'test-ak'): GatewayAdapter => {
+  const adapterWith = (current: () => string | undefined): GatewayAdapter => {
     const gateway = makeAdapter()
-    // The adapter signs with whatever the store holds at call time, so a
-    // rotation is a store write rather than a new adapter.
-    Object.defineProperty(gateway, 'readCredentials', {
-      value: () => ({ ak: current(), sk: 'test-sk' }),
-    })
+    // The adapter reads the token per request, so a sign-in or sign-out is a
+    // change in that reader rather than a new adapter.
+    const opts = (gateway as unknown as {
+      opts: { resolveAccessToken: () => Promise<{ token: string } | undefined> }
+    }).opts
+    opts.resolveAccessToken = async () => {
+      const token = current()
+      return token === undefined ? undefined : { token }
+    }
     return gateway
   }
 
-  it('signs one request for repeated reads inside the TTL', async () => {
+  it('makes one request for repeated reads inside the TTL', async () => {
     // `listModels` and `resolveModel` both read the catalog, and a picker does
     // both per open. Signing each one would put a network round trip behind
     // opening a dropdown.
@@ -375,31 +319,34 @@ describe('GatewayAdapter — catalog cache', () => {
     stalled.resolve({ ok: false, status: 500 } as never)
   })
 
-  it('drops the catalog when the credentials change hands', async () => {
-    // A catalog describes one account's offering; another account's is a
-    // different list, not a stale copy of this one.
-    let account = 'first-ak'
-    fetchMock.mockResolvedValueOnce(answering([{ id: 'glm-account-one', limits: { context_window: 131072 } }]))
-    const adapter = adapterWith(() => account)
-    expect((await adapter.listModels('aishell')).map(m => m.id)).toEqual(['glm-account-one'])
+  it('drops the catalog when the person signs out, and re-reads after a sign-in', async () => {
+    // The catalog belongs to the gateway rather than to a cloud account, so a
+    // different person is offered the same models — but it is unreadable while
+    // nobody is signed in, and answering from a catalog fetched under a login
+    // that has gone would show models this AI Shell can no longer call.
+    let signedIn: string | undefined = 'first'
+    fetchMock.mockResolvedValueOnce(answering([{ id: 'glm-one', limits: { context_window: 131072 } }]))
+    const adapter = adapterWith(() => signedIn)
+    expect((await adapter.listModels('aishell')).map(m => m.id)).toEqual(['glm-one'])
 
-    account = 'second-ak'
-    fetchMock.mockResolvedValueOnce(answering([{ id: 'glm-account-two', limits: { context_window: 131072 } }]))
-    expect((await adapter.listModels('aishell')).map(m => m.id)).toEqual(['glm-account-two'])
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    signedIn = undefined
+    expect(await adapter.listModels('aishell')).toEqual([])
+
+    signedIn = 'second'
+    fetchMock.mockResolvedValueOnce(answering([{ id: 'glm-two', limits: { context_window: 131072 } }]))
+    expect((await adapter.listModels('aishell')).map(m => m.id)).toEqual(['glm-two'])
   })
 
-  it('re-fetches as soon as credentials are saved, without a TTL wait', async () => {
-    // A save is the moment the catalog becomes readable at all, so recording
-    // the empty answer would hide the models the user just unlocked for a
+  it('re-fetches as soon as somebody signs in, without a TTL wait', async () => {
+    // A sign-in is the moment the catalog becomes readable at all, so recording
+    // the empty answer would hide the models the person just unlocked for a
     // minute — exactly when they are opening the picker to use them.
-    const store = ownStore()
-    const adapter = makeAdapter({ keyring: store, noCredentials: true })
+    let signedIn: string | undefined
+    const adapter = adapterWith(() => signedIn)
     expect(await adapter.listModels('aishell')).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()
 
-    store.set('HW_ACCESS_KEY', 'test-ak')
-    store.set('HW_SECRET_KEY', 'test-sk')
+    signedIn = 'signed-in'
     fetchMock.mockResolvedValueOnce(answering([{ id: 'glm-5.2', limits: { context_window: 131072 } }]))
     expect((await adapter.listModels('aishell')).map(m => m.id)).toEqual(['glm-5.2'])
   })
@@ -571,11 +518,10 @@ describe('GatewayAdapter — catalog cache', () => {
 
 describe('GatewayAdapter — stream', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
   })
 
-  it('POSTs /chat/completions with AK/SK signing (not Bearer)', async () => {
+  it('POSTs /chat/completions with the signed-in bearer token', async () => {
     const adapter = makeAdapter()
     const ssePayloads = [
       JSON.stringify({ choices: [{ delta: { content: 'Hello' } }] }),
@@ -597,17 +543,14 @@ describe('GatewayAdapter — stream', () => {
     const [url, init] = fetchMock.mock.calls[0]!
     expect(String(url)).toBe(`${BASE_URL}/chat/completions`)
     expect(init.method).toBe('POST')
-    // Authorization must be SDK-HMAC-SHA256, not Bearer
-    expect(init.headers.Authorization).toMatch(/^SDK-HMAC-SHA256 /)
-    expect(init.headers.Authorization).not.toContain('Bearer')
-    // x-sdk-date must be present
-    expect(init.headers['x-sdk-date']).toBeTruthy()
+    expect(init.headers.authorization).toBe('Bearer test-access-token')
+    expect(init.headers['x-sdk-date']).toBeUndefined()
 
     const types = chunks.map(c => c.type)
     expect(types[types.length - 1]).toBe('finish')
   })
 
-  it('throws MISSING_CREDENTIAL when no AK/SK', async () => {
+  it('throws MISSING_CREDENTIAL when nobody is signed in', async () => {
     const adapter = makeAdapter({ noCredentials: true })
     let caught: unknown
     try {
@@ -622,7 +565,7 @@ describe('GatewayAdapter — stream', () => {
     expect(caught).toBeInstanceOf(LlmError)
     expect((caught as LlmError).code).toBe('MISSING_CREDENTIAL')
     // What the message must SAY: the condition the person is in.
-    expect((caught as Error).message).toMatch(/not authenticated with Huawei Cloud IAM/)
+    expect((caught as Error).message).toMatch(/not signed in/u)
     expect((caught as Error).message).not.toMatch(/request failed/)
     // What it must NOT say. This reaches the chat pane, so it must describe the
     // user's situation and nothing about how the adapter is built. The list is
@@ -734,18 +677,13 @@ describe('GatewayAdapter — stream', () => {
 
 describe('GatewayAdapter — STS token', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
   })
 
-  it('includes x-security-token header when STS token is stored', async () => {
-    const keyring = createCredentialsStore()
-    keyring.set('HW_ACCESS_KEY', 'test-ak')
-    keyring.set('HW_SECRET_KEY', 'test-sk')
-    keyring.set('HW_SECURITY_TOKEN', 'test-sts-token')
+  it('sends no signing material beside the bearer token', async () => {
     const adapter = new GatewayAdapter({
       resolveBaseUrl: () => BASE_URL,
-      keyring,
+      resolveAccessToken: async () => ({ token: 'test-access-token' }),
       resolveImageBudget: () => IMAGE_BUDGET,
       resolveMaxRequestImageBytes: () => MAX_REQUEST_IMAGE_BYTES,
     })
@@ -762,7 +700,9 @@ describe('GatewayAdapter — STS token', () => {
     for await (const _ of adapter.stream(baseOptions)) { void _ }
 
     const init = fetchMock.mock.calls[0]![1]
-    expect(init.headers['x-security-token']).toBe('test-sts-token')
+    // The bearer token is the whole credential: no signing material rides
+    // beside it.
+    expect(init.headers['x-security-token']).toBeUndefined()
   })
 })
 
@@ -770,7 +710,6 @@ describe('GatewayAdapter — STS token', () => {
 
 describe('GatewayAdapter — image input', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
   })
 
@@ -982,7 +921,6 @@ describe('GatewayAdapter — image input', () => {
 
 describe('GatewayAdapter — configuration stays live', () => {
   beforeEach(() => {
-    keyringStore.clear()
     fetchMock.mockReset()
   })
 
@@ -1018,21 +956,10 @@ describe('GatewayAdapter — configuration stays live', () => {
     expect(String(fetchMock.mock.calls[1]![0])).toBe('https://new.example.com/v1/chat/completions')
   })
 
-  it('signs against the endpoint it actually requests after an edit', async () => {
-    // Re-reading the URL is not enough: the signature covers the canonical URI,
-    // so the path has to come from the same URL the request uses. Time is
-    // frozen so the recomputation is byte-identical rather than lucky.
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-10-13T00:00:00Z'))
-    try {
-      await signingAfterEdit()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  async function signingAfterEdit(): Promise<void> {
-    let baseUrl = 'https://old.example.com/v1'
+  it('requests the endpoint it actually uses after an edit', async () => {
+    // Re-reading the URL is not enough: the request has to go to the endpoint
+    // the reader now names, and carry the credential it names today.
+    let baseUrl = 'https://old.example.com'
     const adapter = makeAdapter({ baseUrl: () => baseUrl })
 
     await drain(adapter)
@@ -1040,12 +967,7 @@ describe('GatewayAdapter — configuration stays live', () => {
     await drain(adapter)
 
     const [url, init] = fetchMock.mock.calls[1]!
-    const requestUrl = new URL(String(url))
-    expect(requestUrl.pathname).toBe('/v2/chat/completions')
-
-    const { sign } = await import('@huaweidevtools/aishell-dsh-credentials-store/signer')
-    const expected = sign('POST', requestUrl.host, requestUrl.pathname, {}, init.body as string,
-      { ak: 'test-ak', sk: 'test-sk' })
-    expect(init.headers.Authorization).toBe(expected.Authorization)
-  }
+    expect(String(url)).toBe('https://new.example.com/v2/chat/completions')
+    expect(init.headers.authorization).toBe('Bearer test-access-token')
+  })
 })

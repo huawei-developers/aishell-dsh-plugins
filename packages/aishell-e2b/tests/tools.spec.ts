@@ -218,7 +218,7 @@ beforeEach(() => {
 
   const keys = new SandboxKeySource({
     baseUrl: 'https://openapi.example.test',
-    readCredentials: () => ({ ak: 'AK1', sk: 'SK1' }),
+    readSession: async () => ({ subject: 'person-1', token: 'token-1' }),
     store: new MemoryBackend(),
     fetchImpl: async () => Response.json({ api_key: 'sk-e2b-1' }, { status: 201 }),
     timeoutMs: 5_000,

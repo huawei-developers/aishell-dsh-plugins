@@ -24,13 +24,11 @@ import {
   clearCredentials,
   decodeBundle,
   encodeBundle,
-  hasStoredPair,
   clearE2BKey,
+  readCredentials,
   readE2BKey,
-  readStoredPair,
   updateCredentials,
   writeE2BKey,
-  writeHuaweiCloud,
 } from '../src/accounts.ts'
 import { FOREVER_EXPIRY } from '../src/accounts.ts'
 
@@ -42,10 +40,7 @@ describe('the bundle — the persistence contract', () => {
   })
 
   it('round-trips through base64', () => {
-    const bundle = {
-      huaweicloud: { access_key: 'AK1', secret_key: 'SK1' },
-      aishell_e2b: { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY },
-    }
+    const bundle = { aishell_e2b: { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY } }
     expect(decodeBundle(encodeBundle(bundle))).toEqual(bundle)
   })
 
@@ -53,8 +48,8 @@ describe('the bundle — the persistence contract', () => {
     // An encoding, not encryption — but the stored string must not read as the
     // secret directly, which is what a careless log or a `secret-tool` dump
     // would otherwise show.
-    const encoded = encodeBundle({ huaweicloud: { access_key: 'AK1', secret_key: 'SECRET-SK' } })
-    expect(encoded).not.toContain('SECRET-SK')
+    const encoded = encodeBundle({ aishell_e2b: { api_key: 'SECRET-KEY', expired_at: FOREVER_EXPIRY } })
+    expect(encoded).not.toContain('SECRET-KEY')
   })
 
   it('reads unreadable content as an empty bundle rather than throwing', () => {
@@ -67,80 +62,41 @@ describe('the bundle — the persistence contract', () => {
   })
 
   it('drops a section that is malformed rather than half-reading it', () => {
-    // A half pair is no pair; a section missing its secret key must not be
-    // handed to the signer.
-    const bundle = decodeBundle(encodeBundle({ huaweicloud: { access_key: 'AK1' } } as never))
-    expect(bundle.huaweicloud).toBeUndefined()
-  })
-})
-
-describe('the bundle — reading the pair', () => {
-  it('reads a complete pair', () => {
-    const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
-
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1' })
-    expect(hasStoredPair(store)).toBe(true)
+    // A section missing its required fields must not be handed on.
+    const bundle = decodeBundle(encodeBundle({ aishell_e2b: { api_key: 'k' } } as never))
+    expect(bundle.aishell_e2b).toBeUndefined()
   })
 
-  it('omits an absent token rather than passing an empty string', () => {
-    // An empty `x-security-token` header is a third header the gateway rejects.
-    const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
-    expect(readStoredPair(store)).not.toHaveProperty('securityToken')
-  })
-
-  it('carries a stored token', () => {
-    const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1', securityToken: 'STS1' })
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1', securityToken: 'STS1' })
-  })
-
-  it('replaces the token on a save that carries none', () => {
-    // A token belongs to the credential set that carried it; inheriting a stale
-    // one would sign the next request with someone else's session.
-    const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1', securityToken: 'STS1' })
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
-
-    expect(readStoredPair(store)).not.toHaveProperty('securityToken')
-  })
-
-  it('is a single read, so the pair cannot be seen mid-rotation', () => {
-    // The property the three-entry layout could not offer: the pair and its
-    // token come from one decoded record.
-    const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
-
-    const reads = vi.spyOn(store, 'get')
-    readStoredPair(store)
-    expect(reads).toHaveBeenCalledTimes(1)
+  it('drops a huaweicloud section an earlier release wrote', () => {
+    // A stored AK/SK pair is a secret no code path can present, so it must not
+    // survive a decode: it would ride along through every read and write.
+    const legacy = Buffer.from(JSON.stringify({
+      huaweicloud: { access_key: 'AK1', secret_key: 'SK1' },
+      aishell_e2b: { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY },
+    }), 'utf8').toString('base64')
+    const bundle = decodeBundle(legacy)
+    expect(bundle).toEqual({ aishell_e2b: { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY } })
   })
 })
 
 describe('the bundle — the e2b section', () => {
-  it('stores a key without disturbing the pair', () => {
+  it('stores a key', () => {
     const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
     writeE2BKey(store, { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY, ak_fingerprint: 'abc' })
 
     expect(readE2BKey(store)).toEqual({
       api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY, ak_fingerprint: 'abc',
     })
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1' })
   })
 
-  it('clears a key without disturbing the pair', () => {
-    // `invalidate()` drops the key, not the credentials: the AK/SK live in the
-    // same record but are not the e2b plugin's to remove.
+  it('clears a key', () => {
+    // `invalidate()` drops the key; nothing else lives in this section.
     const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
     writeE2BKey(store, { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY })
 
     clearE2BKey(store)
 
     expect(readE2BKey(store)).toBeUndefined()
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1' })
   })
 
   it('reports nothing when no key is stored', () => {
@@ -150,17 +106,15 @@ describe('the bundle — the e2b section', () => {
 })
 
 describe('the bundle — clearing', () => {
-  it('removes the pair, the token, and the e2b key together', () => {
+  it('removes the record and the e2b key together', () => {
     const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1', securityToken: 'STS1' })
     writeE2BKey(store, { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY })
 
     clearCredentials(store)
 
-    // A token or key left behind would be inherited by the next pair, which is
-    // a security failure rather than a tidiness one.
+    // A key left behind would be inherited by the next session, which is a
+    // security failure rather than a tidiness one.
     expect(store.get(CREDENTIAL_ACCOUNT)).toBeUndefined()
-    expect(readStoredPair(store)).toBeUndefined()
     expect(readE2BKey(store)).toBeUndefined()
   })
 
@@ -178,23 +132,15 @@ describe('the bundle — migrating the three-key layout', () => {
     if (token !== undefined) store.set(LEGACY_ACCOUNTS[2], token)
   }
 
-  it('folds existing entries into the bundle on first read', () => {
+  it('deletes the old AK/SK entries on first read', () => {
     const store = new MemoryBackend()
     plantLegacy(store, 'AK1', 'SK1', 'STS1')
 
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1', securityToken: 'STS1' })
-    // And the old entries are gone, so the two layouts cannot disagree later.
+    // Carrying the pair into the record would preserve a secret no code path
+    // can use. What a machine upgraded from an earlier layout needs is that the
+    // entries are gone.
+    expect(readCredentials(store)).toEqual({})
     for (const account of LEGACY_ACCOUNTS) expect(store.get(account)).toBeUndefined()
-    expect(store.get(CREDENTIAL_ACCOUNT)).toBeDefined()
-  })
-
-  it('is idempotent: a second read finds the migrated record', () => {
-    const store = new MemoryBackend()
-    plantLegacy(store, 'AK1', 'SK1')
-
-    const first = readStoredPair(store)
-    const second = readStoredPair(store)
-    expect(second).toEqual(first)
   })
 
   it('carries the legacy e2b entry into the bundle', () => {
@@ -233,22 +179,17 @@ describe('the bundle — migrating the three-key layout', () => {
     expect(store.get(CREDENTIAL_ACCOUNT)).toBeDefined()
   })
 
-  it('reports nothing when neither layout has a pair', () => {
+  it('leaves the standalone e2b entry in place when the record cannot be written', () => {
+    // Losing the key would be worse than retrying: the next read tries the
+    // migration again.
     const store = new MemoryBackend()
-    store.set(LEGACY_ACCOUNTS[0], 'AK1') // no SK
-
-    expect(readStoredPair(store)).toBeUndefined()
-  })
-
-  it('leaves the legacy entries in place when the merged record cannot be written', () => {
-    // Losing the credentials would be worse than retrying: the next read tries
-    // the migration again.
-    const store = new MemoryBackend()
-    plantLegacy(store, 'AK1', 'SK1')
+    store.set(LEGACY_E2B_ACCOUNT, JSON.stringify({
+      key: 'sk-e2b-legacy', expiresAt: '2099-01-01T00:00:00.000Z',
+    }))
     const set = vi.spyOn(store, 'set').mockImplementation(() => { throw new Error('keyring locked') })
 
-    expect(readStoredPair(store)).toEqual({ ak: 'AK1', sk: 'SK1' })
-    expect(store.get(LEGACY_ACCOUNTS[0])).toBe('AK1')
+    expect(readCredentials(store).aishell_e2b?.api_key).toBe('sk-e2b-legacy')
+    expect(store.get(LEGACY_E2B_ACCOUNT)).toBeDefined()
     set.mockRestore()
   })
 })
@@ -256,17 +197,19 @@ describe('the bundle — migrating the three-key layout', () => {
 describe('updateCredentials', () => {
   it('applies the updater and returns the stored bundle', () => {
     const store = new MemoryBackend()
-    const next = updateCredentials(store, () => ({ huaweicloud: { access_key: 'AK1', secret_key: 'SK1' } }))
+    const next = updateCredentials(store, () => ({
+      aishell_e2b: { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY },
+    }))
 
-    expect(next.huaweicloud?.access_key).toBe('AK1')
-    expect(readStoredPair(store)?.ak).toBe('AK1')
+    expect(next.aishell_e2b?.api_key).toBe('sk-e2b')
+    expect(readE2BKey(store)?.api_key).toBe('sk-e2b')
   })
 
   it('treats an undefined result as "nothing changed" and skips the write', () => {
     // Every write re-encodes the record; a needless one would look like a
     // credential change to anything watching the store.
     const store = new MemoryBackend()
-    writeHuaweiCloud(store, { ak: 'AK1', sk: 'SK1' })
+    writeE2BKey(store, { api_key: 'sk-e2b', expired_at: FOREVER_EXPIRY })
     const set = vi.spyOn(store, 'set')
 
     updateCredentials(store, () => undefined)

@@ -25,7 +25,6 @@ import { tmpdir } from 'node:os'
 
 const { FingerprintBackend, UnreadableCredentialsFile, CREDENTIALS_FILE_NAME, fingerprintDecryptForTest } =
   await import('../src/index.ts')
-const { canonicalQuery, compareCodeUnits } = await import('../src/signer.ts')
 
 /** A fresh directory per case, removed afterwards. */
 function tempDir(): { dir: string, dispose: () => void } {
@@ -135,43 +134,6 @@ describe('FingerprintBackend — an unreadable file is preserved, not replaced',
   })
 })
 
-describe('signer — canonical query ordering', () => {
-  // The signature itself cannot show the bug: both orderings produce a valid
-  // signature, just one the gateway will not reproduce. So the ordering is
-  // checked on the canonical string, which is what the signature is computed
-  // over.
-
-  it('orders mixed case by code unit, not by locale', () => {
-    // The regression this fixes: `localeCompare` sorts `Zebra` after `apple`,
-    // while the specification's byte order puts it before. The gateway rebuilds
-    // this string from the URL, so the wrong order signs a request that cannot
-    // authenticate — with a 401 that names nothing about sorting.
-    expect(canonicalQuery({ Zebra: '1', apple: '2' })).toBe('Zebra=1&apple=2')
-  })
-
-  it('puts uppercase before lowercase, which locale ordering does not', () => {
-    expect(canonicalQuery({ B: 'b', a: 'a' })).toBe('B=b&a=a')
-    // Two independent orderings of the same fields must agree, because the map
-    // they arrive in carries no order of its own.
-    expect(canonicalQuery({ a: 'a', B: 'b' })).toBe('B=b&a=a')
-  })
-
-  it('leaves the all-lowercase ordering everyone already relied on alone', () => {
-    expect(canonicalQuery({ limit: '1', marker: '2' })).toBe('limit=1&marker=2')
-    expect(canonicalQuery({ marker: '2', limit: '1' })).toBe('limit=1&marker=2')
-  })
-
-  it('URL-encodes both sides of each pair', () => {
-    expect(canonicalQuery({ 'a b': 'c d' })).toBe('a%20b=c%20d')
-  })
-
-  it('does not depend on the runtime locale', () => {
-    // The failure is locale-dependent by construction, so the assertion is made
-    // under a collation the default locale does not necessarily use.
-    expect(compareCodeUnits('Zebra', 'apple')).toBeLessThan(0)
-    expect('Zebra'.localeCompare('apple')).toBeGreaterThan(0)
-  })
-})
 describe('FingerprintBackend — a write keeps the file it replaced', () => {
   it('copies the previous file aside before overwriting it', () => {
     // The credential file is the only copy of a secret. A write that replaces it

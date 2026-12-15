@@ -1,12 +1,17 @@
 # @huaweidevtools/aishell-dsh-credentials-store
 
 Credential storage for aishell DSH plugins, plus the vocabulary they share: the
-account names, the credential bundle, and IAM verification.
+account names and the credential bundle.
 
-The store keeps **one** record — `aishell-credential` — holding the Huawei Cloud
-pair and the e2b API key as one base64-encoded JSON bundle. One write, so a
-credential set can never be left half-replaced; one read, so a new AK can never
-pair with an old SK.
+The store keeps **one** record — `aishell-credential` — as a base64-encoded JSON
+bundle. One write, so a credential set can never be left half-replaced; one read,
+so a reader never sees a half-written record.
+
+The only section a bundle carries today is the e2b sandbox key. Entries an earlier
+release wrote are resolved on first read: the standalone e2b entry is folded into
+the bundle, and the per-field Huawei Cloud AK/SK entries are deleted — nothing
+presents such a pair any more, so carrying it forward would preserve a secret no
+code path can use.
 
 Upper layers call `createCredentialsStore()` and receive a `CredentialsStore` —
 they never learn which backend is serving. The factory probes backends in
@@ -69,15 +74,15 @@ differently — which is the honest place for a persistence boundary.
 
 ```typescript
 import { createCredentialsStore } from '@huaweidevtools/aishell-dsh-credentials-store'
-import { readStoredPair, writeHuaweiCloud } from '@huaweidevtools/aishell-dsh-credentials-store/accounts'
+import { FOREVER_EXPIRY, readE2BKey, writeE2BKey } from '@huaweidevtools/aishell-dsh-credentials-store/accounts'
 
 const store = createCredentialsStore()          // probes keyring → fingerprint → memory
 
-// Read the pair: one snapshot of one record.
-const pair = readStoredPair(store)              // { ak, sk, securityToken? } | undefined
+// Read one section of the record.
+const key = readE2BKey(store)                   // { api_key, expired_at, ... } | undefined
 
-// Write it: one atomic replacement. A save without a token drops the old one.
-writeHuaweiCloud(store, { ak, sk })
+// Write it: one atomic replacement of the whole record.
+writeE2BKey(store, { api_key, expired_at: FOREVER_EXPIRY })
 ```
 
 Other entries:
@@ -85,9 +90,7 @@ Other entries:
 | Subpath | What it is |
 |---|---|
 | `.` | The store factory and backend chain |
-| `./accounts` | Account names, the credential bundle, the pair reader/writer |
-| `./verify` | IAM verification (`GET /v3/projects`), one answer for one credential set |
-| `./signer` | SDK-HMAC-SHA256 request signing |
+| `./accounts` | Account names, the credential bundle, and the e2b section reader/writer |
 | `./scope` | The build scope, and the two names derived from it |
 
 ## Security properties

@@ -5,13 +5,13 @@
  *
  * The application is a web server. The person signs in from a page it serves,
  * and the issuer sends the browser back to a path on that same server — so the
- * callback is a route here, not a listener this process opens for one sign-in.
+ * callback lands on the listener that is already there, rather than on a
+ * second server this process would have to open for one sign-in.
  *
  * Redirecting to the application's own origin also means the cookie the
  * callback sets is on the same authority the next request goes to. A loopback
- * port chosen at sign-in time would be a second server, bound for the length
- * of one flow, whose cookie the page would then hold on an authority it never
- * uses again.
+ * port chosen at sign-in time would be a second authority, and the page would
+ * then hold a session there that it never uses again.
  *
  * ## Why PKCE rather than a client secret
  *
@@ -172,12 +172,186 @@ export function readCallback(
 }
 
 /** What the token endpoint answered, narrowed to what this service reads. */
+/**
+ * What the token endpoint answered.
+ *
+ * The ID token proves who signed in and is verified here. The access token is
+ * a different thing and is kept for a different reason: it is what this AI
+ * Shell presents to services that accept the issuer's own authorisation, and
+ * nothing in this package reads it — a caller does, through `ctx.oidc`.
+ *
+ * The refresh token is kept only when the issuer granted `offline_access`; it
+ * is what lets an access token be renewed without sending the person back
+ * through the browser.
+ */
 export interface TokenSet {
   readonly idToken: string
+  /** Bearer token for the issuer's own resource servers. */
+  readonly accessToken?: string
+  /** Renews the access token, when `offline_access` was granted. */
+  readonly refreshToken?: string
+  /** The access token's lifetime, in seconds, when the issuer stated one. */
+  readonly expiresIn?: number
 }
 
 /** How long one token request may take. */
 const TOKEN_TIMEOUT_MS = 15_000
+
+/**
+ * Why a token request failed, in the terms the caller can act on.
+ *
+ * **The distinction is load-bearing, and it is not a diagnostic nicety.** A
+ * refresh token that the issuer *refused* is dead: presenting it again is a
+ * replay, and this issuer revokes the whole authorisation family for one. A
+ * request that never reached the issuer proves nothing about the token, and
+ * discarding it would throw away a perfectly good chain.
+ *
+ * `refused` is the issuer's own answer — an HTTP response with an OAuth error.
+ * `unreached` is a transport failure: no response, a timeout, a 5xx. The
+ * token's fate is unknown in the second case, and the caller keeps it.
+ *
+ * `malformed` is a response the endpoint sent that cannot be read at all. It is
+ * neither: the request reached the issuer, so the token may well have been
+ * spent, and the caller must treat it as refused.
+ */
+export type TokenFailureKind = 'refused' | 'unreached' | 'malformed'
+
+/** A token request that did not produce tokens. */
+export class TokenRequestError extends Error {
+  constructor(message: string, readonly kind: TokenFailureKind) {
+    super(message)
+    this.name = 'TokenRequestError'
+  }
+}
+
+/**
+ * What the token endpoint answered, parsed.
+ *
+ * The reply is the issuer's document, so every member is read defensively: the
+ * endpoint is allowed to add fields, and a malformed one is a refusal rather
+ * than a crash in whatever consumes the result.
+ */
+export interface TokenReply {
+  readonly idToken?: string
+  readonly accessToken?: string
+  readonly refreshToken?: string
+  readonly expiresIn?: number
+}
+
+/**
+ * The lifetime an access token states for itself, when it is a JWT.
+ *
+ * `expires_in` and a JWT's `exp` say the same thing, and the issuer is allowed
+ * to publish either or both. Reading `exp` is the only way to know the lifetime
+ * of a provider that stopped sending `expires_in`, and a token assumed to live
+ * forever is one that is presented until a resource server rejects it — with
+ * nothing here able to tell why.
+ *
+ * A token that is not a JWT, or whose payload cannot be read, answers
+ * `undefined`; it is opaque, and the caller falls back to what the endpoint
+ * stated.
+ *
+ * @param token - the access token as the endpoint returned it.
+ * @param now - the current time in milliseconds.
+ * @returns seconds until it expires, when the token states that.
+ */
+function jwtLifetimeSeconds(token: string, now: number): number | undefined {
+  const parts = token.split('.')
+  if (parts.length !== 3) return undefined
+  let payload: unknown
+  try {
+    payload = JSON.parse(Buffer.from(parts[1]!.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('utf8'))
+  } catch {
+    return undefined
+  }
+  if (typeof payload !== 'object' || payload === null) return undefined
+  const exp = (payload as Record<string, unknown>).exp
+  if (typeof exp !== 'number' || !Number.isFinite(exp)) return undefined
+  const remaining = Math.floor(exp - now / 1000)
+  return remaining > 0 ? remaining : undefined
+}
+
+/** One POST to the token endpoint, with the issuer's refusal reported as an error. */
+async function postTokenEndpoint(
+  tokenEndpoint: string,
+  form: URLSearchParams,
+  fetch: typeof globalThis.fetch,
+  now: () => number,
+): Promise<TokenReply> {
+  // A public client authenticates with `none`; sending a secret here would be
+  // sending one that anybody holding this build can read.
+  let response: Response
+  let text: string
+  try {
+    response = await fetch(tokenEndpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: form.toString(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    })
+    text = await response.text()
+  } catch (error) {
+    // **No response at all.** The request may or may not have arrived; the
+    // token's fate is unknown, and only the caller knows what it is safe to do
+    // about that.
+    throw new TokenRequestError(
+      `the token endpoint could not be reached: ${error instanceof Error ? error.message : String(error)}`,
+      'unreached',
+    )
+  }
+  if (!response.ok) {
+    // **The status, and the error code when the body is the standard OAuth
+    // one.** The body is not echoed: it is the issuer's, it can carry anything
+    // the issuer chose to put there, and this string ends up on a page a
+    // browser renders. A person who needs the detail gets it from the issuer's
+    // own logs; this page tells them which step failed.
+    let code: string | undefined
+    try {
+      const body: unknown = JSON.parse(text)
+      if (typeof body === 'object' && body !== null) {
+        const reported = (body as Record<string, unknown>).error
+        if (typeof reported === 'string' && reported.length > 0 && reported.length <= 64) code = reported
+      }
+    } catch {
+      // Not JSON, so there is no code to read; the status is the whole answer.
+    }
+    // A server-side failure is not the token's fault: the issuer rejected the
+    // request before asking about the credential.
+    const kind: TokenFailureKind = response.status >= 500 ? 'unreached' : 'refused'
+    throw new TokenRequestError(
+      `the token endpoint answered ${String(response.status)}${code === undefined ? '' : ` (${code})`}`,
+      kind,
+    )
+  }
+  let document: unknown
+  try {
+    document = JSON.parse(text)
+  } catch {
+    throw new TokenRequestError('the token endpoint answered something other than JSON', 'malformed')
+  }
+  if (typeof document !== 'object' || document === null) {
+    throw new TokenRequestError('the token endpoint answered no object', 'malformed')
+  }
+  const record = document as Record<string, unknown>
+  return {
+    ...(typeof record.id_token === 'string' && record.id_token.length > 0 ? { idToken: record.id_token } : {}),
+    ...(typeof record.access_token === 'string' && record.access_token.length > 0
+      ? { accessToken: record.access_token }
+      : {}),
+    ...(typeof record.refresh_token === 'string' && record.refresh_token.length > 0
+      ? { refreshToken: record.refresh_token }
+      : {}),
+    ...((() => {
+      // The endpoint's own statement wins when both are present: it is the
+      // protocol's dedicated field, and a JWT's `exp` is a second copy of it.
+      if (typeof record.expires_in === 'number' && Number.isFinite(record.expires_in) && record.expires_in > 0) {
+        return { expiresIn: record.expires_in }
+      }
+      const fromToken = typeof record.access_token === 'string' ? jwtLifetimeSeconds(record.access_token, now()) : undefined
+      return fromToken === undefined ? {} : { expiresIn: fromToken }
+    })()),
+  }
+}
 
 /**
  * Exchange an authorization code for tokens.
@@ -196,8 +370,9 @@ export async function exchangeCode(
   clientId: string,
   code: string,
   fetch: typeof globalThis.fetch = globalThis.fetch,
+  now: () => number = Date.now,
 ): Promise<TokenSet> {
-  const form = new URLSearchParams({
+  const reply = await postTokenEndpoint(tokenEndpoint, new URLSearchParams({
     grant_type: 'authorization_code',
     code,
     redirect_uri: pending.redirectUri,
@@ -205,44 +380,60 @@ export async function exchangeCode(
     // The verifier, not the challenge: this is the half that proves the
     // exchange comes from whoever started the authorization.
     code_verifier: pending.verifier,
-  })
-  // A public client authenticates with `none`; sending a secret here would be
-  // sending one that anybody holding this build can read.
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: form.toString(),
-    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
-  })
-  const text = await response.text()
-  if (!response.ok) {
-    // **The status, and the error code when the body is the standard OAuth
-    // one.** The body is not echoed: it is the issuer's, it can carry anything
-    // the issuer chose to put there, and this string ends up on a page a
-    // browser renders. A person who needs the detail gets it from the issuer's
-    // own logs; this page tells them which step failed.
-    let code: string | undefined
-    try {
-      const body: unknown = JSON.parse(text)
-      if (typeof body === 'object' && body !== null) {
-        const reported = (body as Record<string, unknown>).error
-        if (typeof reported === 'string' && reported.length > 0 && reported.length <= 64) code = reported
-      }
-    } catch {
-      // Not JSON, so there is no code to read; the status is the whole answer.
-    }
-    throw new Error(`the token endpoint answered ${String(response.status)}${code === undefined ? '' : ` (${code})`}`)
+  }), fetch, now)
+  if (reply.idToken === undefined) {
+    throw new TokenRequestError('the token endpoint answered no ID token; the openid scope is required', 'malformed')
   }
-  let document: unknown
-  try {
-    document = JSON.parse(text)
-  } catch {
-    throw new Error('the token endpoint answered something other than JSON')
+  return {
+    idToken: reply.idToken,
+    ...(reply.accessToken === undefined ? {} : { accessToken: reply.accessToken }),
+    ...(reply.refreshToken === undefined ? {} : { refreshToken: reply.refreshToken }),
+    ...(reply.expiresIn === undefined ? {} : { expiresIn: reply.expiresIn }),
   }
-  if (typeof document !== 'object' || document === null) throw new Error('the token endpoint answered no object')
-  const record = document as Record<string, unknown>
-  if (typeof record.id_token !== 'string' || record.id_token.length === 0) {
-    throw new Error('the token endpoint answered no ID token; the openid scope is required')
+}
+
+/** What a refresh produced. The reply carries no ID token, and that is correct. */
+export interface RefreshedTokens {
+  readonly accessToken: string
+  /** The replacement refresh token, when the issuer rotated it. */
+  readonly refreshToken?: string
+  readonly expiresIn?: number
+}
+
+/**
+ * Renew an access token with a refresh token.
+ *
+ * **The reply may carry a new refresh token, and the caller must keep it.**
+ * An issuer that rotates marks the presented one used; presenting it again is
+ * a replay, and a replay revokes the whole authorisation family (RFC 9700
+ * §4.14.2). Holding the old value would therefore not merely fail — it would
+ * end every session that authorisation had.
+ *
+ * @param tokenEndpoint - from the issuer's discovery.
+ * @param clientId - the client the refresh token was issued to.
+ * @param refreshToken - the token to present.
+ * @param fetch - the HTTP implementation, injected for the tests.
+ * @returns the new access token, and any replacement refresh token.
+ * @throws when the issuer refuses, or answers without an access token.
+ */
+export async function refreshAccessToken(
+  tokenEndpoint: string,
+  clientId: string,
+  refreshToken: string,
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+  now: () => number = Date.now,
+): Promise<RefreshedTokens> {
+  const reply = await postTokenEndpoint(tokenEndpoint, new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: clientId,
+  }), fetch, now)
+  if (reply.accessToken === undefined) {
+    throw new TokenRequestError('the token endpoint answered no access token', 'malformed')
   }
-  return { idToken: record.id_token }
+  return {
+    accessToken: reply.accessToken,
+    ...(reply.refreshToken === undefined ? {} : { refreshToken: reply.refreshToken }),
+    ...(reply.expiresIn === undefined ? {} : { expiresIn: reply.expiresIn }),
+  }
 }

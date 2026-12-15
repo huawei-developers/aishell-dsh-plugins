@@ -20,7 +20,6 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { MemoryBackend } from '@huaweidevtools/aishell-dsh-credentials-store'
-import { sign, type SignCredentials } from '@huaweidevtools/aishell-dsh-credentials-store/signer'
 
 import {
   SandboxKeyError,
@@ -29,6 +28,7 @@ import {
   isExpired,
   matchesFingerprint,
   toStoredSection,
+  type SignedIn,
 } from '../src/sandbox-key.ts'
 import {
   FOREVER_EXPIRY,
@@ -38,7 +38,7 @@ import {
 } from '@huaweidevtools/aishell-dsh-credentials-store/accounts'
 
 /** Credentials the source is handed; `undefined` models an unconfigured machine. */
-let credentials: SignCredentials | undefined
+let session: SignedIn | undefined
 /** Responses the stub fetch returns, consumed in order. */
 /**
  * Queued answers for the stub fetch, consumed in order.
@@ -76,7 +76,7 @@ function created(key: string, expiresAt?: string): Response {
 }
 
 beforeEach(() => {
-  credentials = { ak: 'AK1', sk: 'SK1' }
+  session = { subject: 'person-1', token: 'token-1' }
   responses = []
   requests = []
   store = new MemoryBackend()
@@ -85,7 +85,7 @@ beforeEach(() => {
 function makeSource(timeoutMs = 5_000): SandboxKeySource {
   return new SandboxKeySource({
     baseUrl: 'https://openapi.example.test',
-    readCredentials: () => credentials,
+    readSession: async () => session,
     store,
     fetchImpl,
     timeoutMs,
@@ -149,9 +149,9 @@ describe('SandboxKeySource — creating and storing', () => {
     expect(stored).toEqual({
       key: 'sk-e2b-1',
       expiresAt: '2026-11-05T00:00:00.000Z',
-      // The minting credentials are recorded with the key, so a later call can
-      // tell whether it still belongs to the account in hand.
-      akFingerprint: fingerprint('AK1'),
+      // The minting session is recorded with the key, so a later call can tell
+      // whether it still belongs to the person in hand.
+      akFingerprint: fingerprint('person-1'),
     })
   })
 
@@ -203,7 +203,7 @@ describe('SandboxKeySource — creating and storing', () => {
     }
     const source = new SandboxKeySource({
       baseUrl: 'https://openapi.example.test',
-      readCredentials: () => credentials,
+      readSession: async () => session,
       store: failing,
       fetchImpl,
       timeoutMs: 5_000,
@@ -226,53 +226,49 @@ describe('SandboxKeySource — the request', () => {
     expect(request?.init?.body).toBeUndefined()
     expect(request?.url.pathname).toBe('/e2b/keys')
 
-    // The signature the service verifies, computed the same way here so the
-    // assertion is about the header being that signature, not merely present.
-    const expected = sign('POST', request!.url.host, '/e2b/keys', {}, '', credentials!)
+    // The service is told which person is asking.
     const headers = request?.init?.headers as Record<string, string>
-    expect(headers.Authorization).toBe(expected.Authorization)
-    expect(headers['x-sdk-date']).toBe(expected['x-sdk-date'])
-    expect(headers.host).toBe(expected.host)
+    expect(headers.authorization).toBe('Bearer token-1')
+    expect(headers.Authorization).toBeUndefined()
+    expect(headers['x-sdk-date']).toBeUndefined()
   })
 
-  it('carries a security token when one is stored, and omits the header otherwise', async () => {
-    responses = [created('a'), created('b')]
+  it('sends no signing material beside the bearer token', async () => {
+    responses = [created('a')]
     const source = makeSource()
 
     await source.get(undefined)
-    expect(requestHeaders(0)).not.toHaveProperty('x-security-token')
-
-    source.invalidate()
-    credentials = { ak: 'AK1', sk: 'SK1', securityToken: 'STS1' }
-    await source.get(undefined)
-    expect(requestHeaders(1)['x-security-token']).toBe('STS1')
+    const headers = requestHeaders(0)
+    expect(headers.authorization).toBe('Bearer token-1')
+    expect(headers).not.toHaveProperty('x-security-token')
+    expect(headers).not.toHaveProperty('x-sdk-date')
   })
 
-  it('throws a remedy, not a plumbing detail, when no credentials are stored', async () => {
-    credentials = undefined
+  it('throws a remedy, not a plumbing detail, when nobody is signed in', async () => {
+    session = undefined
     const source = makeSource()
 
     await expect(source.get(undefined)).rejects.toThrow(SandboxKeyError)
-    await expect(source.get(undefined)).rejects.toThrow(/未进行华为云 IAM 认证/)
-    await expect(source.get(undefined)).rejects.toThrow(/Not authenticated with Huawei Cloud IAM/)
-    // Nothing was asked of the service: a request without a signature could
+    await expect(source.get(undefined)).rejects.toThrow(/未登录/)
+    await expect(source.get(undefined)).rejects.toThrow(/Not signed in/)
+    // Nothing was asked of the service: a request with no credential could
     // only fail there, and would report the wrong cause.
     expect(requests).toHaveLength(0)
   })
 })
 
 describe('SandboxKeySource — the key belongs to the credentials that minted it', () => {
-  it('re-creates a key minted under a different AK', async () => {
-    storeKey('sk-e2b-old-account', '2099-01-01T00:00:00.000Z', fingerprint('AK_OLD'))
-    // A different account entirely: its sandboxes are not this one's, so the
-    // key under the old tenant must not be presented.
-    credentials = { ak: 'AK_NEW', sk: 'SK1' }
+  it('re-creates a key minted by a different person', async () => {
+    storeKey('sk-e2b-old-account', '2099-01-01T00:00:00.000Z', fingerprint('person-old'))
+    // A different person: their sandboxes are not this one's, so the key under
+    // the old tenant must not be presented.
+    session = { subject: 'person-2', token: 'token-2' }
     responses = [created('sk-e2b-new-account')]
     const source = makeSource()
 
     expect(await source.get(undefined)).toBe('sk-e2b-new-account')
     expect(requests).toHaveLength(1)
-    expect(storedKey()?.akFingerprint).toBe(fingerprint('AK_NEW'))
+    expect(storedKey()?.akFingerprint).toBe(fingerprint('person-2'))
   })
 
   it('re-creates the key on the next call even if the source already cached one', async () => {
@@ -280,26 +276,25 @@ describe('SandboxKeySource — the key belongs to the credentials that minted it
     const source = makeSource()
     expect(await source.get(undefined)).toBe('sk-e2b-1')
 
-    // Clearing credentials must reach the cached key too — a key held in
-    // memory outlives the store otherwise, which is exactly the gap this
-    // closes.
-    credentials = undefined
+    // Signing out must reach the cached key too — a key held in memory
+    // outlives the store otherwise, which is exactly the gap this closes.
+    session = undefined
     await expect(source.get(undefined)).rejects.toThrow(SandboxKeyError)
     expect(requests).toHaveLength(1)
   })
 
-  it('does not delete the stored key when no credentials are in hand', async () => {
-    // An empty read is not proof of a clear — a locked keyring answers
+  it('does not delete the stored key when nobody is signed in', async () => {
+    // An empty read is not proof of a sign-out — a locked keyring answers
     // `undefined` for entries that are really there — so the entry stays, and
-    // the same account re-entering its credentials keeps its tenant.
-    storeKey('sk-e2b-1', '2099-01-01T00:00:00.000Z', fingerprint('AK1'))
-    credentials = undefined
+    // the same person signing in again keeps their tenant.
+    storeKey('sk-e2b-1', '2099-01-01T00:00:00.000Z', fingerprint('person-1'))
+    session = undefined
     const source = makeSource()
 
     await expect(source.get(undefined)).rejects.toThrow(SandboxKeyError)
 
     expect(readE2BKey(store)).toBeDefined()
-    credentials = { ak: 'AK1', sk: 'SK1' }
+    session = { subject: 'person-1', token: 'token-1' }
     expect(await source.get(undefined)).toBe('sk-e2b-1')
     expect(requests).toHaveLength(0)
   })
@@ -340,16 +335,16 @@ describe('matchesFingerprint', () => {
   })
 
   it('accepts a key with no fingerprint recorded', () => {
-    expect(matchesFingerprint({ key: 'k', expiresAt: FOREVER_EXPIRY }, { ak: 'AK1', sk: 'SK1' })).toBe(true)
+    expect(matchesFingerprint({ key: 'k', expiresAt: FOREVER_EXPIRY }, { subject: 'person-1', token: 't' })).toBe(true)
   })
 
-  it('compares fingerprints, not secret keys', () => {
-    const stored = { key: 'k', expiresAt: FOREVER_EXPIRY, akFingerprint: fingerprint('AK1') }
-    expect(matchesFingerprint(stored, { ak: 'AK1', sk: 'SK1' })).toBe(true)
-    // A rotated SK under the same AK stays the same identity: the gateway
-    // derives the tenant from the account.
-    expect(matchesFingerprint(stored, { ak: 'AK1', sk: 'SK2' })).toBe(true)
-    expect(matchesFingerprint(stored, { ak: 'AK2', sk: 'SK1' })).toBe(false)
+  it('compares the subject, not the token', () => {
+    const stored = { key: 'k', expiresAt: FOREVER_EXPIRY, akFingerprint: fingerprint('person-1') }
+    expect(matchesFingerprint(stored, { subject: 'person-1', token: 't' })).toBe(true)
+    // A renewed token under the same subject stays the same identity: the
+    // tenant follows the person, not the credential that happens to be current.
+    expect(matchesFingerprint(stored, { subject: 'person-1', token: 'other' })).toBe(true)
+    expect(matchesFingerprint(stored, { subject: 'person-2', token: 't' })).toBe(false)
   })
 })
 
@@ -394,13 +389,18 @@ describe('SandboxKeySource — invalidate', () => {
     const source = makeSource()
 
     const inFlight = source.get(undefined)
-    // The person clears their credentials, and the plugin reacts.
-    credentials = undefined
+    // **Yield before signing out.** `get` awaits the session read, so the
+    // request is not in flight until this turn has run; the test has to reach
+    // that point before it can change what the request was minted under.
+    await Promise.resolve()
+    await Promise.resolve()
+    // The person signs out, and the plugin reacts.
+    session = undefined
     source.invalidate()
     release()
 
     await expect(inFlight).rejects.toThrow(SandboxKeyError)
-    await expect(inFlight).rejects.toThrow(/credentials changed/)
+    await expect(inFlight).rejects.toThrow(/signed-in person changed/)
     // Nothing was stored: the invalidation's delete is not undone by the
     // create landing afterwards.
     expect(storedKey()).toBeUndefined()

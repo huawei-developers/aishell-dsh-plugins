@@ -11,23 +11,8 @@
  * provider-row-shadow.spec.ts) — so this file pins the Host half alone.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import type { LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
-
-// The keyring seam must be stubbed BEFORE the adapter module constructs any
-// store (see vitest.setup.ts for why vi.mock cannot be used here).
-const { keyringStore } = vi.hoisted(() => ({ keyringStore: new Map<string, string>() }))
-
-class MockEntry {
-  constructor(private readonly service: string, private readonly account: string) {}
-  private key(): string { return `${this.service}:${this.account}` }
-  setPassword(value: string): void { keyringStore.set(this.key(), value) }
-  getPassword(): string | null { return keyringStore.get(this.key()) ?? null }
-  deletePassword(): void { keyringStore.delete(this.key()) }
-}
-
-const { __setKeyringModule } = await import('@huaweidevtools/aishell-dsh-credentials-store')
-__setKeyringModule({ Entry: MockEntry })
 
 const { apply, Config, PROVIDER, PROVIDER_DISPLAY_NAME } = await import('../src/index.ts')
 
@@ -77,10 +62,6 @@ function makeCtx(entryId: string | undefined): { ctx: never, registered: Adapter
   }
   return { ctx: ctx as never, registered }
 }
-
-beforeEach(() => {
-  keyringStore.clear()
-})
 
 describe('aishell-llm — apply registrations', () => {
   it('registers the aishell route as a live adapter', () => {
@@ -146,6 +127,6 @@ describe('aishell-llm — apply registrations', () => {
     apply(ctx, Config({}))
     // A resolved default profile must not sign requests at a blank endpoint.
     const resolved = Config({})
-    expect(resolved.baseUrl.get()).toBe('https://openai.aishell.openbuildlab.com/v1')
+    expect(resolved.baseUrl.get()).toBe('https://openai.aishell.openbuildlab.com')
   })
 })

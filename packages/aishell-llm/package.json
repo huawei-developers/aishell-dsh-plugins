@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-llm",
-  "description": "aishell LLM gateway adapter for DSH \u2014 OpenAI-compatible, Huawei Cloud AK/SK auth via credential store",
-  "version": "0.0.40",
+  "description": "aishell LLM gateway adapter for DSH — OpenAI-compatible, Huawei Cloud AK/SK auth via credential store",
+  "version": "0.0.41",
   "publishConfig": {
     "access": "public"
   },

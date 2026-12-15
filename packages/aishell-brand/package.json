@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-brand",
-  "description": "AI Shell brand reskin for DSH web \u2014 replaces sidebar and hero brand marks with AI Shell SVG",
-  "version": "0.0.40",
+  "description": "AI Shell brand reskin for DSH web — replaces sidebar and hero brand marks with AI Shell SVG",
+  "version": "0.0.41",
   "publishConfig": {
     "access": "public"
   },

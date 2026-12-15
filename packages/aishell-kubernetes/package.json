@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-kubernetes",
-  "description": "Kubernetes as an operations target \u2014 pods as resources, and a cluster that port-forwards inside an upstream stream",
-  "version": "0.0.39",
+  "description": "Kubernetes as an operations target — pods as resources, and a cluster that port-forwards inside an upstream stream",
+  "version": "0.0.41",
   "publishConfig": {
     "access": "public"
   },

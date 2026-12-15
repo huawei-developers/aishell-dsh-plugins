@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-oidc",
-  "description": "OpenID Connect login for AI Shell \u2014 replaces the launch-token browser authentication with the identity provider's own",
-  "version": "0.0.40",
+  "description": "OpenID Connect login for AI Shell — replaces the launch-token browser authentication with the identity provider's own",
+  "version": "0.0.41",
   "publishConfig": {
     "access": "public"
   },

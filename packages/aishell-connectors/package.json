@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-connectors",
-  "description": "Operations targets on DSH \u2014 external systems an agent reaches through a route, with credentials filed per hop",
-  "version": "0.0.39",
+  "description": "Operations targets on DSH — external systems an agent reaches through a route, with credentials filed per hop",
+  "version": "0.0.41",
   "publishConfig": {
     "access": "public"
   },
@@ -36,8 +36,8 @@
     "@deepseek-ai/dsh-jobs": "0.3.0-rc.1",
     "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-util-values": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.1"
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",

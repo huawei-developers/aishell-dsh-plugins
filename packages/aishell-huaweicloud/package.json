@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-huaweicloud",
   "description": "Huawei Cloud as an operations target — an AK/SK account whose APIs are reached by signed HTTPS, with a per-call read/write answer",
-  "version": "0.0.41",
+  "version": "0.0.42",
   "publishConfig": {
     "access": "public"
   },

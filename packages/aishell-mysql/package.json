@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-mysql",
   "description": "MySQL as a protocol connector — wraps a stream a transport produced, and offers queries on the channel",
-  "version": "0.0.41",
+  "version": "0.0.42",
   "publishConfig": {
     "access": "public"
   },

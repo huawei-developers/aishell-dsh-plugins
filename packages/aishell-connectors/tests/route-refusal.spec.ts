@@ -97,7 +97,11 @@ describe('a hop whose resource is not in its roster', () => {
     // repair. Offering the cross-environment advice here would send the caller
     // looking for an environment that holds nothing either.
     const message = await refuse(make(), { resource: { kind: 'ecs', id: 'never-listed' } })
-    expect(message).toMatch(/List what it can reach first/)
+    // The repair is the enumeration, and the message names it rather than some
+    // other surface — an earlier wording said "ask the person to add it", which
+    // pointed at no surface at all.
+    expect(message).toMatch(/Run the enumeration that covers it/)
+    expect(message).toMatch(/targets_run/)
     expect(message).not.toMatch(/another environment/)
   })
 
@@ -105,7 +109,8 @@ describe('a hop whose resource is not in its roster', () => {
     // **A hop with a `target` was looked up in the right roster already**, so the
     // only remaining cause is that the listing has not run.
     const message = await refuse(make(), { target: 'cloud', resource: { kind: 'ecs', id: 'never-listed' } })
-    expect(message).toMatch(/List what it can reach first/)
+    expect(message).toMatch(/Run the enumeration that covers it/)
+    expect(message).toMatch(/targets_run/)
     expect(message).not.toMatch(/another environment/)
   })
 })

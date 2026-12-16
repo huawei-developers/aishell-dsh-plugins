@@ -154,7 +154,9 @@ const DEPLOYMENT = `Deploying on Huawei Cloud.
 /** What looking after an account that already runs something takes. */
 const OPERATIONS = `Operating a Huawei Cloud account.
 
-**Start from what exists.** For a question about resources — what runs somewhere, what a change would touch — the account's own inventory answers every service and every region in one request, and it is the cheap first question; a per-service listing answers one region in detail and is also what makes those resources nameable. Reading is always available, including in an account left read-only, and it is usually enough to find the answer.
+**Start from what exists.** For a question about resources — what runs somewhere, what a change would touch — the account's inventory answers every service and every region in one request, and it is the cheap first question; a per-service listing answers one region in detail and is also what makes those resources nameable. Reading is always available, including in an account left read-only, and it is usually enough to find the answer.
+
+**The inventory says where, and the per-service listing says what you can reach.** An inventory entry carries a name and a region and no address, so nothing in it can be connected to: it is the map that tells you which region to ask. Following it with that region's list_ecs (or list_rds, list_cce) is what files the address a connection needs. A resource you found in the inventory and cannot connect to is the expected behaviour of the two answers being different, not a broken tool.
 
 **A question about money is not a resource question, and the inventory cannot answer it.** Balance, bills and transactions are BSS, not a resource listing: the inventory will come back with services and regions that say nothing about what the account owes or has paid, which reads as an answer and is not one. Go to BSS directly for anything about balances, charges or spending.
 

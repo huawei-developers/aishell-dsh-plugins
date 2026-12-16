@@ -190,6 +190,22 @@ export interface ResourceRecord {
    * the answer travels with the reference the same way `endpoint` does.
    */
   readonly container?: string
+  /**
+   * What the enumeration saw about this resource, beyond what dialling it takes.
+   *
+   * **The listing is the call everybody makes**, and asking it for the address
+   * alone means every follow-up question — is it running, what size is it, what
+   * else does it answer on — costs a second request for a fact the first one
+   * already carried. A record keeps what the system reported, so an answer the
+   * caller already paid for is not paid for twice.
+   *
+   * **Free-form on purpose.** This framework does not know what a given system
+   * considers worth reporting; the connector that read the object does. The map
+   * travels as-is to a caller and is not interpreted here, which is what lets a
+   * cloud report its own vocabulary without the roster learning it. Nothing
+   * branches on a key, so a new one is a change to the connector alone.
+   */
+  readonly facts?: Readonly<Record<string, unknown>>
 }
 
 /** What a person configured for one target. */

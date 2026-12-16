@@ -226,6 +226,14 @@ export class FileTargetStore implements TargetStore {
     // the exec that needs it would otherwise fall back to the pod name, which the
     // API server refuses.
     const container = record.container ?? previous?.container
+    // **Facts merge rather than replace.** Two writers can each know a different
+    // half — an enumeration files what the system reported, and a later write may
+    // carry only what that call needed. Replacing the map would let the narrower
+    // writer erase the wider one's answer, which is the same fault the fields
+    // above are merged to avoid. A key the arriving record states wins.
+    const facts = record.facts === undefined && previous?.facts === undefined
+      ? undefined
+      : { ...previous?.facts, ...record.facts }
     const merged: ResourceRecord = {
       kind: record.kind,
       id: record.id,
@@ -233,6 +241,7 @@ export class FileTargetStore implements TargetStore {
       ...(protocol === undefined ? {} : { protocol }),
       ...(endpoint === undefined ? {} : { endpoint }),
       ...(container === undefined ? {} : { container }),
+      ...(facts === undefined ? {} : { facts }),
     }
     if (existing >= 0) resources[existing] = merged
     else resources.push(merged)

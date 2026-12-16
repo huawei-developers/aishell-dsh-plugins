@@ -1160,12 +1160,13 @@ export class ConnectorsService {
           ))
         return fail(
           'route-resource',
-          `\`${holder}\` does not know \`${hop.resource.kind}/${hop.resource.id}\`. `
+          `\`${holder}\` has no roster entry for \`${hop.resource.kind}/${hop.resource.id}\`. `
           + (elsewhere
             ? `If that resource was enumerated under another environment, name it on the hop: `
-              + `\`{ "target": "<that environment>", "resource": { … } }\`. Otherwise list what `
-              + `\`${holder}\` can reach first, so the enumeration files it, then set the route again.`
-            : 'List what it can reach first, so the enumeration files it, then set the route again.'),
+              + `\`{ "target": "<that environment>", "resource": { … } }\`. Otherwise run the enumeration `
+              + `that covers it — \`targets_run\` with the op that lists this kind — then set the route again.`
+            : 'Run the enumeration that covers it — `targets_run` with the op that lists this kind — then set '
+              + 'the route again.'),
         )
       }
       if ((hop.protocol ?? entry.protocol) === undefined) {
@@ -1214,10 +1215,18 @@ export class ConnectorsService {
       r => r.kind === resource.kind && r.id === resource.id && r.namespace === resource.namespace,
     )
     if (entry === undefined) {
+      // **The refusal names the one path that files a resource.** An enumeration
+      // is what writes a roster entry: the connector that read the system knows
+      // which field is a name and which is an address, and this framework does
+      // not. A message that offered "ask the person to add it" pointed at no
+      // surface and invited a second entry point that would have to guess the
+      // same thing — so it names the enumeration, and the region it needs.
       throw new ToolRefusal(
         'UNKNOWN_RESOURCE',
-        `\`${target}\` does not know \`${resource.kind}/${resource.id}\`. List what it can reach first, or ask the `
-        + 'person to add it.',
+        `\`${target}\` has no roster entry for \`${resource.kind}/${resource.id}\`. An enumeration files a `
+        + 'resource, so run the one that covers it — `targets_run` with the op that lists this kind, such as '
+        + '`list_ecs` with the server\'s region. A resource an enumeration did not return is one no later call '
+        + 'can name.',
       )
     }
 
@@ -1255,7 +1264,21 @@ export class ConnectorsService {
     // **A target's own service is walked first, or its route is.** See
     // `walkToResource`: the two halves of a private cluster's chain belong in
     // that method, and so does the unwind a half-finished walk needs.
-    const { opened, upstream, destination } = await this.walkToResource(target, record, resource, entry)
+    //
+    // **The walk is where the dial happens**, so the annotation has to wrap it
+    // and not only the step after it: an unreachable address fails inside
+    // `walkToResource`, before there is an `opened` to release.
+    let walked: {
+      readonly opened: readonly ConnectorChannel<unknown>[]
+      readonly upstream: Duplex | undefined
+      readonly destination: ResourceRef
+    }
+    try {
+      walked = await this.walkToResource(target, record, resource, entry)
+    } catch (error) {
+      throw this.annotateUnreachable(error, entry)
+    }
+    const { opened, upstream, destination } = walked
 
     // **Everything below this line either produces a handle or releases what the
     // walk opened.** The walk's own unwind covers failures *inside* the walk; a
@@ -1270,6 +1293,60 @@ export class ConnectorsService {
       await closeWalked(opened)
       throw error
     }
+  }
+
+  /**
+   * Say why an address was unreachable, when the roster knows a fact the dial
+   * cannot.
+   *
+   * ## Why the address is the test, not the code
+   *
+   * `NO_TRANSPORT` is raised from eight places: a route with no hop, a protocol
+   * with no connector, a service route that produced no stream, and the dial
+   * itself. Only the last one is about an address, and the other seven are
+   * unrelated failures that must keep their own message — telling a caller
+   * "this server is private" when the real fault is a missing SSH connector
+   * sends it looking in the wrong place.
+   *
+   * So the discriminator is whether the message names the address this resource's
+   * entry reports. A dial that failed through this resource's own endpoint says
+   * `cannot reach <host>:<port>`; nothing else does.
+   *
+   * ## The two situations
+   *
+   * `NO_TRANSPORT` from a dial means the address is right and the path is not.
+   * That is true of both of these, and they have opposite repairs:
+   *
+   *   - **The address is private and nothing else is known.** A server dialled at
+   *     its VPC address from outside the VPC will never answer; the answer is a
+   *     route through something inside it, and retrying the dial changes nothing.
+   *   - **The host says nothing about it.** Then the network is the question, and
+   *     the plain refusal is the honest answer.
+   *
+   * @param error - the failure to explain, left untouched when it is not a dial.
+   * @param entry - the roster entry, whose `facts` may name the addresses.
+   * @returns the refusal to throw: the same one, or the same one with the reason
+   *   its message was missing.
+   */
+  private annotateUnreachable(error: unknown, entry: ResourceRecord): unknown {
+    if (!(error instanceof ToolRefusal) || error.code !== 'NO_TRANSPORT') return error
+    const facts = entry.facts
+    if (facts === undefined) return error
+    const publicHost = facts['publicHost']
+    const privateHost = facts['privateHost']
+    if (typeof privateHost !== 'string') return error
+    // **Only a dial of this resource's private address.** A public address would
+    // have been the one dialled, and any other message is a different failure
+    // that happens to share the code.
+    if (typeof publicHost === 'string') return error
+    if (!error.message.includes(privateHost)) return error
+    return new ToolRefusal(
+      error.code,
+      `${error.message}. The roster entry for \`${entry.kind}/${entry.id}\` reports only the private address `
+      + `${privateHost}, which is reachable from inside the account's network and not from here — so the `
+      + 'answer is a route into it, not another dial. Set one with `targets_route`, or reach this resource '
+      + 'from a target that is already inside.',
+    )
   }
 
   /**
@@ -1951,8 +2028,9 @@ export class ConnectorsService {
       if (entry === undefined) {
         return fail(
           'unknown-target',
-          `\`${scope.target}\` does not know \`${scope.resource}\`. List what it can reach first, so the `
-          + 'enumeration files it.',
+          `\`${scope.target}\` has no roster entry for \`${scope.resource}\`, and the entry is what tells the `
+          + 'issuer which resource it is being asked about. Run the enumeration that files it first — '
+          + '`targets_run` with the op that lists this kind.',
         )
       }
       value = await issuer.issue(targetAuth, {
@@ -2366,7 +2444,13 @@ export class ConnectorsService {
       return {
         ok: false,
         code: 'unknown-target',
-        message: `\`${scope.target}\` does not know \`${scope.resource}\`. List what it can reach first, so the enumeration files it.`,
+        // **Which fields to ask for is the roster's answer.** The entry records
+        // the protocol, and the protocol is what decides whether this is a
+        // password form or an issued document. So the way out is the same one the
+        // connection refusal names: enumerate, and the entry appears.
+        message: `\`${scope.target}\` has no roster entry for \`${scope.resource}\`, and that entry is what says `
+          + 'which fields this credential needs. Run the enumeration that files it first — `targets_run` with '
+          + 'the op that lists this kind.',
       }
     }
     // **A resource the cloud issues a credential for has no protocol.**

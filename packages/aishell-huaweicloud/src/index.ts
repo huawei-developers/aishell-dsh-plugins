@@ -263,7 +263,11 @@ const regionArg = {
 const TARGET_OPS: readonly OpSpec[] = [
   {
     name: 'list_ecs',
-    description: 'List the ECS instances in one region, with the addresses the account reports for them.',
+    description:
+      'List the ECS instances in one region, with the addresses the account reports for them. Every page is '
+      + 'read, so an answer is the whole region and not its first page. This is also what files those servers '
+      + 'into the roster — `targets_connect` can name one only after a listing has returned it. A region you '
+      + 'do not know comes from `inventory` or `list_zones`.',
     readOnly: true,
     runsOn: 'target',
     args: {
@@ -520,13 +524,22 @@ const TARGET_OPS: readonly OpSpec[] = [
   {
     name: 'inventory',
     description:
-      'What this account already owns, across every service and region. With no arguments it answers a summary: '
-      + 'how many resources exist per provider, per type, per region — the cheap first question about resources, '
-      + 'before anything is listed. It says nothing about balances, bills or spending, which live in BSS. '
-      + '`types: true` answers the provider and resource-type names the inventory knows, which is what '
-      + 'a filtered listing needs. Any filter — or `detail: true` — lists the resources themselves, one page at a '
-      + 'time; pass a page\'s `nextMarker` back as `marker` for the next. Filters are `region` and `name`; the '
-      + 'service ignores a provider filter and rejects a type filter.',
+      'A map of what this account owns, across every service and region. With no arguments it answers a '
+      + 'summary: how many resources exist per provider, per type, per region. `types: true` answers the '
+      + 'provider and resource-type names a filtered listing needs. A filter — or `detail: true` — lists '
+      + 'resources one page at a time; pass a page\'s `nextMarker` back as `marker`. Filters are `region` and '
+      + '`name`; the service ignores a provider filter and rejects a type filter. '
+      // **A map, not a roster.** This service reports what exists and where, from a
+      // summary index: an entry has no address and no protocol, so it is not
+      // something a connection can name. Saying so is what keeps a caller from
+      // finding a server here and then wondering why `targets_connect` refuses it
+      // — the answer is one call further on, not at this one.
+      + '**A resource found here is not yet connectable.** This answers whereabouts and nothing about how to '
+      + 'reach it; take the `region` from an entry and run the per-service enumeration there (`list_ecs`, '
+      + '`list_rds`, `list_cce`), which is what files an address the other calls can name. '
+      // A money question is not a resource question, and this listing cannot answer
+      // it: promising otherwise is what sends a caller to the wrong service.
+      + 'It says nothing about balances, bills or spending, which live in BSS.',
     readOnly: true,
     runsOn: 'target',
     args: {
@@ -576,30 +589,106 @@ function credentialsOf(auth: HuaweiCloudAuth): { ak: string; sk: string; securit
 }
 
 /**
+ * One address of an instance, as the cloud reports it.
+ *
+ * `OS-EXT-IPS:type` is the field that says which kind it is — `floating` for a
+ * public address, `fixed` for the private one — and `OS-EXT-IPS:port_id` is the
+ * interface it sits on. A listing that reads only `addr` gets whichever network
+ * the object lists first.
+ */
+interface EcsAddress {
+  readonly addr?: unknown
+  readonly 'OS-EXT-IPS:type'?: unknown
+  readonly 'OS-EXT-IPS:port_id'?: unknown
+}
+
+/**
+ * The address a route should dial, out of what the cloud reported.
+ *
+ * ## Why the floating address wins
+ *
+ * An instance has two addresses and the account reports both. The private one is
+ * reachable only from inside the VPC, so a connection that starts on this
+ * machine and dials it is refused — measured, every server in the account
+ * carried a `172.16.x` / `10.10.x` address and seventeen of them also carried a
+ * floating IP that the listing never surfaced. Reading the first address in the
+ * object made the whole account reachable only through a route, which for a
+ * directly-reachable instance is a route nobody needed.
+ *
+ * ## Why the fallback is not silent
+ *
+ * A private address is still the right answer for an instance with no public
+ * one — a database behind a bastion is exactly that. So the choice is made here
+ * and the caller can see which kind it got: the record carries a `public`
+ * marker, and the refusal for an unreachable private address names it.
+ *
+ * @param networks - the instance's `addresses` map, network name to addresses.
+ * @returns the private and public addresses it reports, either absent.
+ */
+function ecsAddresses(networks: unknown): { hosts: string[]; privateHost?: string; publicHost?: string } {
+  if (networks === null || typeof networks !== 'object') return { hosts: [] }
+  const all = Object.values(networks as Record<string, unknown>)
+    .flatMap(entries => (Array.isArray(entries) ? entries : []) as EcsAddress[])
+  const hostOf = (entry: EcsAddress): string | undefined =>
+    typeof entry.addr === 'string' && entry.addr !== '' ? entry.addr : undefined
+  const floating = all
+    .filter(entry => entry['OS-EXT-IPS:type'] === 'floating')
+    .flatMap(entry => hostOf(entry) ?? [])
+  // `fixed` is the cloud's own label; an entry that states neither is taken as
+  // private, which is what a network with no public address reports.
+  const fixed = all
+    .filter(entry => entry['OS-EXT-IPS:type'] !== 'floating')
+    .flatMap(entry => hostOf(entry) ?? [])
+  return {
+    hosts: [...new Set([...floating, ...fixed])],
+    ...(fixed.length === 0 ? {} : { privateHost: fixed[0] }),
+    ...(floating.length === 0 ? {} : { publicHost: floating[0] }),
+  }
+}
+
+/**
  * One instance as the roster takes it.
  *
  * **The name is the id.** A route names a resource the way a person says it, and
  * the credential is filed under that name. The cloud's uuid is not kept: nothing
  * addresses an instance by it — a connection dials the address, and a route names
  * the machine.
+ *
+ * Exported for the spec: this is where the address choice is made, and it is a
+ * decision with a wrong answer — the first address in the object is the private
+ * one, and a listing that took it made every server in an account reachable only
+ * through a route.
  */
-function ecsRecord(raw: unknown): ResourceRecord | undefined {
-  const server = raw as { id?: unknown; name?: unknown; addresses?: unknown; flavor?: { id?: unknown } } | null
+export function ecsRecord(raw: unknown): ResourceRecord | undefined {
+  const server = raw as {
+    id?: unknown
+    name?: unknown
+    addresses?: unknown
+    status?: unknown
+    flavor?: { id?: unknown }
+  } | null
   if (typeof server?.id !== 'string' || server.id === '') return undefined
-  // The cloud reports addresses as a map of network name to a list; the first
-  // entry of the first network is the one a route dials. No `protocol`: an ECS
-  // is a machine, and the account does not know what speaks on it — a person
-  // says so on the hop that makes it a way in.
-  const networks = server.addresses as Record<string, { addr?: string }[]> | undefined
-  const address = networks === undefined
-    ? undefined
-    : Object.values(networks).flat().find(one => typeof one.addr === 'string')?.addr
+  // **The public address is what a route dials when there is one.** See
+  // {@link ecsAddresses}: the private one is only reachable from inside the VPC.
+  const { hosts, privateHost, publicHost } = ecsAddresses(server.addresses)
+  const dial = publicHost ?? privateHost
   return {
     kind: 'ecs',
     // A server the cloud never named has nothing to address by, so the uuid is
     // the fallback rather than a second identifier nobody can say.
     id: typeof server.name === 'string' && server.name !== '' ? server.name : server.id,
-    ...(address === undefined ? {} : { endpoint: { host: address, port: 22 } }),
+    ...(dial === undefined ? {} : { endpoint: { host: dial, port: 22 } }),
+    // **The facts a caller would otherwise pay a second request for.** A
+    // listing is the one call everybody makes; leaving state and the address
+    // inventory out of it turned "which of these is running" into one request
+    // per question.
+    facts: {
+      ...(typeof server.status === 'string' ? { status: server.status } : {}),
+      ...(typeof server.flavor?.id === 'string' ? { flavor: server.flavor.id } : {}),
+      ...(publicHost === undefined ? {} : { publicHost }),
+      ...(privateHost === undefined ? {} : { privateHost }),
+      ...(hosts.length === 0 ? {} : { addresses: hosts }),
+    },
   }
 }
 
@@ -635,6 +724,16 @@ const DATABASE_PROTOCOLS: Record<string, string> = {
   POSTGRESQL: 'postgresql',
   SQLSERVER: 'sqlserver',
 }
+
+/**
+ * How many servers one ECS listing page carries.
+ *
+ * Measured on a live account: `/cloudservers/detail` answers 25 servers when
+ * `limit` is absent and accepts up to 1000. The catalogue's own documentation
+ * says 100, which is also the value that keeps a response under the 4 MB the
+ * transport allows for a large server object.
+ */
+const ECS_PAGE_SIZE = 100
 
 /** The port each known protocol listens on, for the roster's cached endpoint. */
 const DEFAULT_DB_PORT: Record<string, number> = {
@@ -1025,12 +1124,38 @@ function firstServerOf(kubeconfig: string): string {
   return 'the cluster'
 }
 
-/** The ECS instances in one region. */
+/** The ECS instances in one region, every page of them. */
 async function listEcs(auth: HuaweiCloudAuth, region: string | undefined): Promise<ResourceRecord[]> {
   if (region === undefined) throw new ToolRefusal('UNKNOWN_OPERATION', '`list_ecs` needs a `region`')
   const project = await projectId(auth, region)
-  const body = await call(auth, 'GET', `https://ecs.${region}.myhuaweicloud.com/v1/${project}/cloudservers/detail`)
-  return itemsOf(body, 'servers').flatMap(server => {
+  const endpoint = `https://ecs.${region}.myhuaweicloud.com/v1/${project}/cloudservers/detail`
+  // **A page is not the list, and the paging is `offset`.** Measured against a
+  // live account: `/cloudservers/detail` answers 25 servers when nothing asks for
+  // more and returns `{ count, servers }` — there is no `page_info`, no marker and
+  // no `servers_links`, so a loop waiting for a marker would read the first page
+  // and stop. `count` is the total, and `offset` moves the window.
+  //
+  // **No row cap.** An account may hold ten thousand instances, and a bound chosen
+  // here would be the number that silently cut the list short — the same defect
+  // one page at a time. The loop ends when a page does not fill, which is what
+  // says the last window was reached; `count` is not used for the bound because a
+  // server created between two requests would otherwise be missed.
+  const servers: unknown[] = []
+  for (let offset = 0; ; offset += ECS_PAGE_SIZE) {
+    // **Sequential, because the window moves by the page just read.** There is
+    // nothing to overlap: the next request cannot be built until this one says how
+    // many arrived.
+    // oxlint-disable-next-line no-await-in-loop
+    const body = await call(
+      auth,
+      'GET',
+      `${endpoint}?limit=${ECS_PAGE_SIZE}&offset=${offset}`,
+    )
+    const page = itemsOf(body, 'servers')
+    servers.push(...page)
+    if (page.length < ECS_PAGE_SIZE) break
+  }
+  return servers.flatMap((server) => {
     const one = ecsRecord(server)
     return one === undefined ? [] : [one]
   })

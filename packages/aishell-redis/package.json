@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-redis",
   "description": "Redis as a protocol connector — wraps a stream a transport produced, and offers commands on the channel",
-  "version": "0.0.42",
+  "version": "0.0.43",
   "publishConfig": {
     "access": "public"
   },

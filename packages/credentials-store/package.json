@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-credentials-store",
   "description": "Credential storage for aishell DSH plugins — one record behind an OS keyring, encrypted-file or memory backend",
-  "version": "0.0.42",
+  "version": "0.0.43",
   "publishConfig": {
     "access": "public"
   },

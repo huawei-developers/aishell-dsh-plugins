@@ -201,6 +201,28 @@ async function enterHost(
 
   await new Promise<void>((resolve, reject) => {
     const onError = (cause: Error & { level?: string }): void => {
+      // **A credential that carries no username is not a network failure.**
+      // `ssh2` throws `Invalid username` from its own constructor when the
+      // config has no `username` string — it never reaches the network, and it
+      // says nothing about keys or passwords, which it accepts separately. This
+      // connector always passes `auth.username`, so the value came from a stored
+      // credential that has no such field: a form filled in for another
+      // protocol, or an environment credential that never named a user.
+      //
+      // The error carries no `level`, so classifying by level alone filed it
+      // under `NO_TRANSPORT`, whose repair is a route — the one thing that could
+      // not have helped. Measured on a two-hop walk, where the far host had no
+      // credential of its own and the bastion's was used instead.
+      if (cause.message === 'Invalid username') {
+        reject(new ToolRefusal(
+          'NO_CREDENTIAL',
+          'the credential stored for this host has no username, so no SSH login could be attempted. '
+          + 'Call `aishell__resource_credential` for it so the person can enter one, then retry. '
+          + 'If this host has no credential of its own, the environment\'s was used instead — give this '
+          + 'host its own for a login that differs from the others.',
+        ))
+        return
+      }
       // `ssh2` distinguishes a handshake that did not speak SSH from a socket
       // that never answered. Only the first is a protocol mismatch; the rest are
       // network failures whose remedy is a route, not a different protocol.

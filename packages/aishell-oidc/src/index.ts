@@ -428,21 +428,21 @@ export function apply(ctx: Context, config: Config): void {
    * route. Sign-out is on the same chain for the same reason: it is reached
    * from a page the issuer's navigation led to.
    *
-   * ## The page request with no session
+   * ## The page request
    *
-   * A request for the index, with no session, is sent to sign-in rather than
-   * left to the framework. The framework answers it with a bare 401, which a
-   * person on a browser reads as a broken application; the first thing anybody
-   * should see is the issuer's own login.
+   * **Left to the framework.** A page request with no session of ours is still a
+   * request the chain of providers has to be asked about: sign-in is one provider
+   * among however many the deployment mounted, and a host or launch token beside
+   * it may admit the browser without anybody signing in. Redirecting here decided
+   * that question before the chain ran, which is how mounting this plugin
+   * replaced a working page with a login wall.
    *
-   * Only a page request is redirected. An API call, an asset and a websocket
-   * upgrade keep the framework's refusal: a fetch that followed this redirect
-   * would land on the issuer's HTML and fail somewhere less legible, and an
-   * upgrade cannot follow a redirect at all.
+   * The sign-in path is therefore reached by asking for it, and an application
+   * that wants a login before its first screen links to it.
    *
-   * The cookie is *read* here, not admitted: calling the verifier would create
-   * this request's Peer as a side effect, and the request is about to be
-   * dispatched again, where the framework asks the registry itself.
+   * The cookie is *read* inside the verifier, not admitted: the registry creates
+   * this request's Peer as a side effect of verifying, and the request is about
+   * to be dispatched, where the framework asks the registry itself.
    *
    * ## Every other path is left alone
    *
@@ -612,17 +612,16 @@ export function apply(ctx: Context, config: Config): void {
       return
     }
 
-    // The index, or a document, with no session: show the login instead of the
-    // framework's bare 401.
-    const wantsPage = method === 'GET' && (request.headers.accept ?? '').includes('text/html')
-    if (wantsPage && (url.pathname === '/' || url.pathname.endsWith('.html'))) {
-      const cookie = readCookie(cookieHeader(request.headers), SESSION_COOKIE)
-      if (cookie === undefined || decodeSession(cookie, key, Date.now()) === undefined) {
-        redirect(response, SIGN_IN_PATH)
-        return
-      }
-    }
-
+    // **The page is the framework's to admit, not this plugin's.** An index
+    // request with no session of ours is not a request that failed: sign-in is
+    // one provider in a chain, and whatever provider the deployment mounted
+    // beside it — a launch token, a host token — may still admit the browser.
+    // Redirecting here would decide that question before the chain was asked,
+    // which is how mounting this plugin turned a working page into a login wall.
+    //
+    // What remains this plugin's own are the sign-in, callback and sign-out
+    // paths above. A person reaches sign-in by asking for it, and an application
+    // that wants a login before its first screen points at that path itself.
     await next()
   })
   // The service the audit trail reads. It answers for the person whose request

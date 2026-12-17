@@ -623,7 +623,15 @@ export function registerTargetTools(ctx: Context, deps: ToolDeps): (() => void)[
     name: 'aishell__targets_connect',
     description:
       'Open a channel to one resource inside a target. The route AI Shell uses is on the target, so name the '
-      + 'resource and nothing else. Returns a handle other tools act on.',
+      + 'resource and nothing else. Returns a handle other tools act on. '
+      // **What the empty `ops` means, stated where a caller will read it.** The
+      // answer carries `ops: []` for a channel that is a way through rather than
+      // a place to act, which is the honest report and not a failure — but a
+      // caller with no way to tell it from a broken connector tries to run
+      // something, gets `UNKNOWN_OPERATION`, and guesses at the cause.
+      + '**`ops: []` means this channel carries bytes and runs nothing.** That is what a resource which is '
+      + 'not the target route\'s last hop answers: the route stopped at a machine that forwards onward. To act '
+      + 'on that machine, add it as the route\'s last hop and connect again — see `targets_route`.',
     parameters: {
       target: { type: 'string', description: 'Target label, as `targets_list` reported it.', required: true },
       resource: { type: 'object', additionalProperties: false, properties: resourceParameters, required: true },
@@ -644,6 +652,19 @@ export function registerTargetTools(ctx: Context, deps: ToolDeps): (() => void)[
           identification: {
             type: 'object',
             additionalProperties: false,
+            // **What these attempts are not.** They are probes of the far side's
+            // application protocol — is it MySQL, is it Redis — and nothing more.
+            // A caller reading `mysql: no after "SSH-2.0-"` on a channel it
+            // reached over SSH has learned that the host does not speak MySQL,
+            // not that the channel is broken or that the protocol is wrong. The
+            // field said neither, and the reading that came back was "this
+            // connector cannot run commands", which the output had no way to
+            // contradict.
+            description:
+              'Probes of the far side\'s application protocol, when the roster entry named none. Each entry '
+              + 'reports whether that protocol answered and how long it waited. This says nothing about '
+              + 'whether the channel can run operations — read `ops` for that, and note that an empty `ops` '
+              + 'means the channel forwards rather than acts.',
             properties: {
               protocol: { type: 'string' },
               attempts: {
@@ -995,13 +1016,25 @@ export function registerTargetTools(ctx: Context, deps: ToolDeps): (() => void)[
     description:
       'Say how AI Shell reaches an environment: through hosts, for the resources inside it, or through its own '
       + 'service when that service is private. An environment takes one or the other, never both. It is a change '
-      + 'to AI Shell rather than to a system, so the person approves it in the conversation first.',
+      + 'to AI Shell rather than to a system, so the person approves it in the conversation first. '
+      // **The rule a caller cannot infer, and the one this tool was failing to state.**
+      // A hop is a machine to pass through; the resource named at `targets_connect`
+      // is what the channel ends at. Those are different lists, and the difference
+      // decides whether the channel can run anything.
+      + '**A hop is a machine to pass through, not a path to the resource.** The machine you want to operate '
+      + 'on has to be the LAST hop: `targets_connect` on a resource that is not the last hop answers a '
+      + 'forwarded channel, which carries bytes for whatever sits behind it and runs nothing on the host it '
+      + 'was opened against. So reaching another host through a bastion, and running commands on that host, '
+      + 'means `route: [bastion, that host]` — two hops, with the bastion first.',
     parameters: {
       target: { type: 'string', description: 'Target label.', required: true },
       purpose: { type: 'string', description: PURPOSE_PARAMETER, required: true },
       route: {
         type: 'array',
-        description: 'Hops to reach the resources inside it, in order. Omit or send an empty array for direct.',
+        description:
+          'The machines to pass through, in order. Omit or send an empty array to reach the resources '
+          + 'directly. The host to operate on belongs at the end of this list — a hop list that stops at a '
+          + 'bastion reaches the resources behind it without running anything on the bastion.',
         items: hopParameters,
       },
       serviceRoute: {

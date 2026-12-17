@@ -101,3 +101,71 @@ describe('a hop\'s two environment names', () => {
     }
   })
 })
+/**
+ * One machine may appear in a route once.
+ *
+ * ## Two repeats, and only one of them was refused
+ *
+ * A hop that names another environment and comes back to one already crossed is
+ * a cycle: the resolved route leaves that environment and re-enters it. That was
+ * checked, and still is.
+ *
+ * A hop that names no environment is a machine inside this one, and repeating it
+ * was checked by nothing — the visited set held environments, so `bastion`,
+ * `bastion` passed every rule and opened the same host twice for nothing. The
+ * resolved route enters a machine in order to leave it for that same machine,
+ * which is one hop too many in the best case and the shape a misconfiguration
+ * arrives in.
+ */
+/** The refusal one route produced, as its message. */
+async function refusedRoute(service: ConnectorsService, ids: readonly string[]): Promise<string> {
+  const outcome = await service.setRoute('cloud',
+    ids.map(id => ({ resource: { kind: 'ecs', id } })) as never)
+  if (outcome.ok) throw new Error('the route was accepted where a repeat was expected to be refused')
+  return outcome.message
+}
+
+describe('one machine in a route', () => {
+  /** A service over one environment holding the named resources. */
+  function serviceHolding(...ids: readonly string[]): ConnectorsService {
+    const row = {
+      label: 'cloud',
+      kind: 'ecs',
+      resources: ids.map(id => ({ kind: 'ecs', id, protocol: 'ssh' })) as never[],
+      route: [],
+      serviceRoute: [],
+    }
+    return new ConnectorsService({
+      readCredential: () => ({ username: 'root' }),
+      writeCredential: () => true,
+      deleteCredential: () => {},
+      store: {
+        get: (label: string) => (label === 'cloud' ? row : undefined) as never,
+        all: () => [row] as never,
+        roster: (label: string) => (label === 'cloud' ? row.resources : []) as never,
+        put: () => {},
+        file: () => {},
+        remove: () => {},
+      } as never,
+      hasSession: () => true,
+    }, new HandleRegistry(), 'readOnly')
+  }
+
+  it('refuses a machine that appears twice, and names it', async () => {
+    const message = await refusedRoute(serviceHolding('bastion', 'worker'), ['bastion', 'bastion'])
+    expect(message).toMatch(/ecs\/bastion/u)
+    expect(message).toMatch(/twice/u)
+    // The remedy a caller can act on, in either of the two ways it can be wrong.
+    expect(message).toMatch(/remove the repeat/u)
+    expect(message).toMatch(/resource to connect to/u)
+  })
+
+  it('accepts two different machines in order', async () => {
+    // The ordinary chain: through the bastion to the host behind it.
+    const outcome = await serviceHolding('bastion', 'worker').setRoute('cloud', [
+      { resource: { kind: 'ecs', id: 'bastion' } },
+      { resource: { kind: 'ecs', id: 'worker' } },
+    ] as never)
+    expect(outcome.ok).toBe(true)
+  })
+})

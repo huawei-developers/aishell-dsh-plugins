@@ -1132,16 +1132,43 @@ export class ConnectorsService {
 
   /** Check one hop list, returning the first failure it finds. */
   private checkHops(target: string, hops: readonly RouteHop[]): ServiceOutcome<TargetRecord> | undefined {
-    const visited = new Set<string>([target])
+    // **Two different repeats, and only one of them is a cycle.**
+    //
+    // A hop that names another environment (`hop.target`) and comes back to one
+    // already crossed is the case this set was written for: the resolved route
+    // would leave one environment and re-enter it, and the two walks would see
+    // different credentials for the same machine.
+    //
+    // A hop with no `target` is a resource inside this environment, and repeating
+    // one there is the same mistake in a shape the target set cannot see — two
+    // resources are tracked per machine, not per environment, so `bastion`,
+    // `bastion` twice passes every check above and opens the same host twice for
+    // no reason. That is what the second set is for.
+    const visitedTargets = new Set<string>([target])
+    const visitedResources = new Set<string>()
     for (const hop of hops) {
       const holder = hop.target ?? target
       if (hop.target !== undefined && this.deps.store.get(holder) === undefined) {
         return fail('route-hop', `the route names \`${holder}\`, which is not a target`)
       }
-      if (visited.has(holder) && hop.target !== undefined) {
+      if (visitedTargets.has(holder) && hop.target !== undefined) {
         return fail('route-cycle', `the route comes back to \`${holder}\`, the target it was written for`)
       }
-      visited.add(holder)
+      visitedTargets.add(holder)
+
+      // **The same machine twice is one hop too many.** Entering a host to leave
+      // it for the host itself is what a repeat produces, and the second hop
+      // changes nothing a caller asked for.
+      const key = `${holder}/${hop.resource.kind}/${hop.resource.namespace ?? ''}/${hop.resource.id}`
+      if (visitedResources.has(key)) {
+        return fail(
+          'route-cycle',
+          `the route names \`${hop.resource.kind}/${hop.resource.id}\` twice. Each hop is one machine to pass `
+          + 'through, so remove the repeat — or, if that machine is the one to operate on, name it as the '
+          + 'resource to connect to instead of a hop.',
+        )
+      }
+      visitedResources.add(key)
 
       const entry = this.deps.store.roster(holder).find(
         r => r.kind === hop.resource.kind && r.id === hop.resource.id && r.namespace === hop.resource.namespace,

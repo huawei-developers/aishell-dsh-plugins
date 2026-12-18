@@ -260,11 +260,14 @@
  * page has no way to create an environment (the form lives in a conversation,
  * which a global panel does not have). A button that could only explain itself
  * is worse than a sentence that already did.
+ *
+ * **Left-aligned, like everything else on the page.** A centred sentence wraps
+ * its second line back towards the middle while the first line starts at the
+ * box's edge, so the two read as unevenly placed rather than as one paragraph.
  */
 .empty {
   padding: 20px 14px;
   color: var(--dsw-alias-label-tertiary);
-  text-align: center;
   text-wrap: pretty;
 }
 

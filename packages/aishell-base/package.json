@@ -17,7 +17,7 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-base": "0.3.0-rc.2"
+    "@deepseek-ai/dsh-base": "0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4"
   },
   "files": [
     "cordis.patch.yml",

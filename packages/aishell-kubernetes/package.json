@@ -36,16 +36,16 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-util-values": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1",
     "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
     "@types/ws": "^8.5.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
-    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-util-values": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1",
     "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
     "@types/node-fetch": "2.6.13",

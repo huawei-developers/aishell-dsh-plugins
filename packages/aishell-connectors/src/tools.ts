@@ -722,7 +722,7 @@ export function registerTargetTools(ctx: Context, deps: ToolDeps): (() => void)[
     parameters: {
       target: { type: 'string', description: 'Label that names it in every later call. Cannot be changed later.', required: true },
       kind: { type: 'string', description: 'Target kind, from the `kind` of an installed connector (see `targets_list`\u2019s sibling listing).', required: true },
-      description: { type: 'string', description: 'What distinguishes this target from the others; the model reads it to know which one you meant.' },
+      description: { type: 'string', description: 'A note for whoever reads the environment list — what this environment is for, and how it differs from the others.' },
       purpose: { type: 'string', description: PURPOSE_PARAMETER, required: true },
     },
     output: {

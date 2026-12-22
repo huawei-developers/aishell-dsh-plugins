@@ -105,6 +105,40 @@ describe('aggregate generator — upstream row handling', () => {
     expect(patch).not.toContain('disabled: true')
     expect(patch).not.toContain('# overridden upstream rows')
   })
+
+  it('drops a workspace dependency the manifest no longer lists', () => {
+    // The failure this guards: a package removed from `deps` used to stay in
+    // package.json, so the packed tarball depended on a package the bundle no
+    // longer mounts — and the registry lookup for that version failed the
+    // install. Non-aishell dependencies are kept: the reserved key exists so
+    // an aggregate can carry a real external dependency.
+    const files = tree('patchFrom:\n  - ../child\ndeps:\n  - ../child\n')
+    files['base/package.json'] = JSON.stringify({
+      name: 'base', version: '0.0.0',
+      dependencies: {
+        '@huaweidevtools/aishell-dsh-x': 'workspace:*',
+        '@huaweidevtools/aishell-dsh-gone': 'workspace:*',
+        'zod': '4.6.6',
+      },
+    })
+    const root = mkdtempSync(join(tmpdir(), 'aggregate-'))
+    try {
+      mkdirSync(join(root, 'packages'), { recursive: true })
+      for (const [path, content] of Object.entries(files)) {
+        const target = join(root, 'packages', path)
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, content)
+      }
+      execFileSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' })
+      const pkg = JSON.parse(readFileSync(join(root, 'packages', 'base', 'package.json'), 'utf8'))
+      expect(Object.keys(pkg.dependencies)).toEqual([
+        '@huaweidevtools/aishell-dsh-x',
+        'zod',
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('aggregate generator — the real aishell-base manifest', () => {

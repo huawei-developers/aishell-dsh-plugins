@@ -214,9 +214,12 @@ function resolveEntries(pkgDir, entries, section) {
 /** Rebuild package.json dependencies from manifest deps. */
 function renderPackageJson(pkgPath, resolvedDeps) {
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  // A dependency that is no longer in the manifest is removed, not kept:
+  // keeping it would have the tarball depend on a package the bundle no
+  // longer mounts, and the registry lookup for it fails the install.
   const next = {}
   for (const { name } of resolvedDeps) next[name] = 'workspace:*'
-  for (const key of Object.keys(pkg.dependencies ?? {}).filter(k => !(k in next)).sort()) {
+  for (const key of Object.keys(pkg.dependencies ?? {}).filter(k => !(k in next) && !k.startsWith('@huaweidevtools/')).sort()) {
     next[key] = pkg.dependencies[key]
   }
   if (Object.keys(next).length) pkg.dependencies = next

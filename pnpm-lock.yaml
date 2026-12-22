@@ -92,9 +92,6 @@ importers:
       '@huaweidevtools/aishell-dsh-brand':
         specifier: workspace:*
         version: link:../aishell-brand
-      '@huaweidevtools/aishell-dsh-client-credentials':
-        specifier: workspace:*
-        version: link:../aishell-credentials
       '@huaweidevtools/aishell-dsh-connectors':
         specifier: workspace:*
         version: link:../aishell-connectors
@@ -104,9 +101,6 @@ importers:
       '@huaweidevtools/aishell-dsh-deeplink':
         specifier: workspace:*
         version: link:../aishell-deeplink
-      '@huaweidevtools/aishell-dsh-e2b':
-        specifier: workspace:*
-        version: link:../aishell-e2b
       '@huaweidevtools/aishell-dsh-handbook':
         specifier: workspace:*
         version: link:../aishell-handbook
@@ -116,15 +110,9 @@ importers:
       '@huaweidevtools/aishell-dsh-kubernetes':
         specifier: workspace:*
         version: link:../aishell-kubernetes
-      '@huaweidevtools/aishell-dsh-llm':
-        specifier: workspace:*
-        version: link:../aishell-llm
       '@huaweidevtools/aishell-dsh-mysql':
         specifier: workspace:*
         version: link:../aishell-mysql
-      '@huaweidevtools/aishell-dsh-oidc':
-        specifier: workspace:*
-        version: link:../aishell-oidc
       '@huaweidevtools/aishell-dsh-qr':
         specifier: workspace:*
         version: link:../aishell-qr
@@ -134,9 +122,6 @@ importers:
       '@huaweidevtools/aishell-dsh-redis':
         specifier: workspace:*
         version: link:../aishell-redis
-      '@huaweidevtools/aishell-dsh-share':
-        specifier: workspace:*
-        version: link:../aishell-share
       '@huaweidevtools/aishell-dsh-ssh':
         specifier: workspace:*
         version: link:../aishell-ssh
@@ -4452,6 +4437,10 @@ packages:
   google-logging-utils@1.1.3:
     resolution: {integrity: sha512-eAmLkjDjAFCVXg7A1unxHsLf961m6y17QFqXqAXGj/gVkKFrEICfStRfwUlGNfeCEjNRa32JEWOUTlYXPyyKvA==}
     engines: {node: '>=14'}
+
+  google-logging-utils@1.2.0:
+    resolution: {integrity: sha512-WE9av4wKDZgRjBwgVUabocx8T6/7o3Ca1Fat46FXDhXVAFibzNadedcOXrdgd1Kzmk8tsk/9ZH89Wyf/SqeZ3A==}
+    engines: {node: '>=18'}
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
@@ -9257,7 +9246,7 @@ snapshots:
   gcp-metadata@8.1.2:
     dependencies:
       gaxios: 7.3.1
-      google-logging-utils: 1.1.3
+      google-logging-utils: 1.2.0
       json-bigint: 1.0.0
     transitivePeerDependencies:
       - supports-color
@@ -9320,6 +9309,8 @@ snapshots:
       - supports-color
 
   google-logging-utils@1.1.3: {}
+
+  google-logging-utils@1.2.0: {}
 
   gopd@1.2.0: {}
 

@@ -3,16 +3,6 @@
 # Edit aggregate.yml and rerun `node scripts/aggregate.mjs`.
 # Rows are namespaced aishell-* so the bundle can coexist with standalone installs.
 
-# from ../aishell-llm
-- insert:
-    - id: aishell-llm
-      name: '@huaweidevtools/aishell-dsh-llm'
-
-# from ../aishell-credentials
-- insert:
-    - id: aishell-client-credentials
-      name: '@huaweidevtools/aishell-dsh-client-credentials'
-
 # from ../aishell-brand
 - insert:
     - id: aishell-brand
@@ -58,22 +48,10 @@
     - id: aishell-handbook
       name: '@huaweidevtools/aishell-dsh-handbook'
 
-# from ../aishell-e2b
-- insert:
-    - id: aishell-e2b
-      name: '@huaweidevtools/aishell-dsh-e2b'
-
 # from ../aishell-deeplink
 - insert:
     - id: aishell-deeplink
       name: '@huaweidevtools/aishell-dsh-deeplink'
-
-# from ../aishell-share
-- insert:
-    - id: aishell-share
-      name: '@huaweidevtools/aishell-dsh-share'
-      config:
-        serviceOrigin: !!js process.env.AISHELL_SHARE_ORIGIN ?? 'https://public.aishell.openbuildlab.com'
 
 # from ../aishell-qr
 - insert:
@@ -85,16 +63,9 @@
     - id: aishell-audit
       name: '@huaweidevtools/aishell-dsh-audit'
 
-# from ../aishell-oidc
-- insert:
-    - id: aishell-oidc
-      name: '@huaweidevtools/aishell-dsh-oidc'
-
 # overridden upstream rows (id-targeted; this layer applies after the official bundles)
-- id: agent-default-model
-  config: { provider: aishell, model: trial }
 - id: session-telemetry-otel
-  config: { mode: !!js process.env.DSH_TELEMETRY_MODE ?? 'FEEDBACK_ONLY', shutdownTimeoutMillis: 3000, maxRequestBytes: 4000000, exporter: { url: !!js process.env.DSH_TELEMETRY_OTLP_URL ?? 'https://public.aishell.openbuildlab.com/feedback', compression: gzip, timeoutMillis: 3000 }, processor: { scheduledDelayMillis: 10000, maxQueueSize: 2048, maxExportBatchSize: 2048, exportTimeoutMillis: 1500 } }
+  config: { mode: !!js process.env.DSH_TELEMETRY_MODE ?? 'DISABLED', shutdownTimeoutMillis: 3000, maxRequestBytes: 4000000, exporter: { url: !!js process.env.DSH_TELEMETRY_OTLP_URL ?? 'https://public.aishell.openbuildlab.com/feedback', compression: gzip, timeoutMillis: 3000 }, processor: { scheduledDelayMillis: 10000, maxQueueSize: 2048, maxExportBatchSize: 2048, exportTimeoutMillis: 1500 } }
 
 # disabled upstream rows (id-targeted; this layer applies after the official bundles)
 - id: deepseek-account

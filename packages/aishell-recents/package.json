@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-recents",
   "description": "Cross-workspace recent sessions for the AI Shell sidebar — a Recents block aggregated from every workspace",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "publishConfig": {
     "access": "public"
   },

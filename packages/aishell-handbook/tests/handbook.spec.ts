@@ -188,66 +188,28 @@ describe('aishell-handbook — the text', () => {
     // topic is a heading, so the text is free to grow.
     expect(HANDBOOK).not.toMatch(/\b(two|three|four|five) (behaviours|topics|things)\b/i)
     // And the shape that makes growth an append: one heading per topic.
-    expect(HANDBOOK.match(/^## /gm)?.length ?? 0).toBeGreaterThanOrEqual(3)
+    expect(HANDBOOK.match(/^## /gm)?.length ?? 0).toBeGreaterThanOrEqual(2)
   })
 
-  it('names the feedback entry points the shell actually renders', () => {
-    // Pinned to the strings the shell ships — `dsh-client-ui-commands` carries
-    // the `/feedback` label, `dsh-session-log-export` the ⋯ menu, and
-    // `dsh-client-ui-message-feedback` the per-message pair. A made-up entry
-    // point is the exact failure this section exists to prevent.
-    expect(HANDBOOK).toContain('/feedback')
-    expect(HANDBOOK).toContain('More actions')
-    expect(HANDBOOK).toContain('更多操作')
-    expect(HANDBOOK).toMatch(/Like \/ Dislike/)
-  })
-
-  it('distinguishes the session-wide entry point from the per-message one', () => {
-    // Both open the same dialog, so an explanation that does not say which is
-    // which sends the user to the wrong control.
-    expect(HANDBOOK).toMatch(/whole session/)
-    expect(HANDBOOK).toMatch(/one message/)
-  })
-
-  it('names the share entry points the shell actually renders', () => {
-    // Pinned to the labels `aishell-share` registers: a session's ⋯ menu row,
-    // and the action row under a reply. A made-up control is the failure this
-    // section exists to prevent.
-    expect(HANDBOOK).toContain('Share session')
-    expect(HANDBOOK).toContain('分享会话')
-    expect(HANDBOOK).toContain('Share conversation so far')
-    expect(HANDBOOK).toContain('分享以上对话')
-    expect(HANDBOOK).toContain('Copy link')
-  })
-
-  it('says what each share entry point cuts', () => {
-    // The two do not share the same package, and a user who wonders why a link
-    // stops early is asking exactly this.
-    expect(HANDBOOK).toMatch(/Shares the whole conversation/)
-    expect(HANDBOOK).toMatch(/only through that reply's Turn/)
+  it('teaches no entry point that no longer ships', () => {
+    // The feedback and share surfaces are gone from the bundle: the collector
+    // and the share service they describe are both dead, and teaching the
+    // model to route a user to them would send the user to a control that
+    // silently fails. What is removed here must not reappear in an edit.
+    expect(HANDBOOK).not.toMatch(/## Sending feedback/)
+    expect(HANDBOOK).not.toMatch(/## Sharing and importing/)
+    expect(HANDBOOK).not.toContain('/feedback')
+    expect(HANDBOOK).not.toContain('Share session')
+    expect(HANDBOOK).not.toContain('Import conversation')
   })
 
   it('does not describe the package internals', () => {
-    // This section answers "where is the button", not "how is a package
+    // This section answers "where is the control", not "how is a package
     // serialized". Event names and transport detail belong in the design
     // document, and a reply that recites them tells the user nothing they can
     // act on.
     expect(HANDBOOK).not.toMatch(/event type/)
     expect(HANDBOOK).not.toMatch(/serializ/)
-  })
-
-  it('names where an import starts, and that a link opens it by itself', () => {
-    // `requestImport` from a Workspace's menu, and the deeplink claim for a link
-    // that arrives. A user paste searching for an import button needs the menu.
-    expect(HANDBOOK).toContain('Import conversation')
-    expect(HANDBOOK).toContain('导入会话')
-    expect(HANDBOOK).toMatch(/opens the import dialog by itself/)
-  })
-
-  it('says an import from a Workspace skips the directory question', () => {
-    // The one behavioural difference between the two ways in, and the reason a
-    // reader who came from a menu sees a shorter flow.
-    expect(HANDBOOK).toMatch(/that question is already answered/)
   })
 
   it('names the three tiers, in the words the control shows', () => {

@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-client-credentials",
   "description": "AI Shell credentials — a web form built from the fields a connector declares, answered without this package knowing the system",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "publishConfig": {
     "access": "public"
   },

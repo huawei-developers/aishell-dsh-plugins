@@ -1,7 +1,7 @@
 {
   "name": "@huaweidevtools/aishell-dsh-ssh",
   "description": "SSH hops for operations targets — a transport that opens a stream inside a bastion and forwards onward",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "publishConfig": {
     "access": "public"
   },

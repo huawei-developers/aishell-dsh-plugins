@@ -26,8 +26,6 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@huaweidevtools/aishell-dsh-credentials-store": "workspace:*",
-    "@huaweidevtools/aishell-dsh-llm": "workspace:*",
-    "@huaweidevtools/aishell-dsh-client-credentials": "workspace:*",
     "@huaweidevtools/aishell-dsh-brand": "workspace:*",
     "@huaweidevtools/aishell-dsh-recents": "workspace:*",
     "@huaweidevtools/aishell-dsh-connectors": "workspace:*",
@@ -37,12 +35,14 @@
     "@huaweidevtools/aishell-dsh-mysql": "workspace:*",
     "@huaweidevtools/aishell-dsh-redis": "workspace:*",
     "@huaweidevtools/aishell-dsh-handbook": "workspace:*",
-    "@huaweidevtools/aishell-dsh-e2b": "workspace:*",
     "@huaweidevtools/aishell-dsh-deeplink": "workspace:*",
-    "@huaweidevtools/aishell-dsh-share": "workspace:*",
     "@huaweidevtools/aishell-dsh-qr": "workspace:*",
     "@huaweidevtools/aishell-dsh-audit": "workspace:*",
-    "@huaweidevtools/aishell-dsh-oidc": "workspace:*"
+    "@huaweidevtools/aishell-dsh-client-credentials": "workspace:*",
+    "@huaweidevtools/aishell-dsh-e2b": "workspace:*",
+    "@huaweidevtools/aishell-dsh-llm": "workspace:*",
+    "@huaweidevtools/aishell-dsh-oidc": "workspace:*",
+    "@huaweidevtools/aishell-dsh-share": "workspace:*"
   },
   "scripts": {
     "prepublishOnly": "node ../../scripts/check-packages.mjs --prepublish --only aishell-base"

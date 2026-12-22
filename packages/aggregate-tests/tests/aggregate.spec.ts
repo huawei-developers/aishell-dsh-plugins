@@ -108,23 +108,25 @@ describe('aggregate generator — upstream row handling', () => {
 })
 
 describe('aggregate generator — the real aishell-base manifest', () => {
-  it('keeps the DeepSeek identity rows disabled and the default model on aishell', () => {
+  it('keeps the DeepSeek identity and provider rows disabled', () => {
     // The regression this guards against: a manifest rewrite that drops the
-    // disable list leaves the official providers live in the composed profile
-    // while our override points the default elsewhere.
+    // disable list leaves the official providers live in the composed profile.
+    // The bundle ships no provider of its own, so every chat route is one the
+    // user configures themselves; the DeepSeek-specific rows stay off.
     const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     const patch = readFileSync(join(repoRoot, 'packages/aishell-base/cordis.patch.yml'), 'utf8')
     for (const id of ['deepseek-account', 'account-controller', 'ui-settings-account', 'llm-deepseek', 'llm-deepseek-account']) {
       expect(patch).toContain(`- id: ${id}\n  disabled: true`)
     }
-    // The reserved alias, not a real gateway model id: the selection is read
-    // through a synchronous Config getter that cannot await the gateway's
-    // catalog, so a literal id would couple every fresh session to one
-    // catalog entry and break them all the day that entry is dropped.
-    expect(patch).toContain('- id: agent-default-model\n  config: { provider: aishell, model: trial }')
+    // The official entry-point default selects deepseek-official, whose
+    // adapter rows above stay disabled — no override re-points the default to
+    // a live route. A fresh session therefore reports NO_ADAPTER until the
+    // user adds a provider of their own through the Models page, which is the
+    // shipped posture: nothing routes anywhere until a person chooses.
+    expect(patch).not.toContain('- id: agent-default-model')
   })
 
-  it('points session feedback at the AI Shell collector without dropping any config', () => {
+  it('defaults session feedback to DISABLED while keeping every config key and switch', () => {
     // Two independent regressions this guards against:
     //
     //   1. A patch replaces a row's `config` wholesale (`target[key] = value`
@@ -132,8 +134,9 @@ describe('aggregate generator — the real aishell-base manifest', () => {
     //      line is silently lost. The dangerous one is `processor`: dropping
     //      it turns batching off and sends every record in its own request.
     //   2. Replacing either `!!js` escape with a literal would make that env
-    //      var silently stop working — the AIShell instance could no longer repoint
-    //      the collector or switch to DISABLED without a new bundle.
+    //      var silently stop working — the AIShell instance could no longer
+    //      repoint the collector or re-enable an uploading mode without a new
+    //      bundle.
     const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     const patch = readFileSync(join(repoRoot, 'packages/aishell-base/cordis.patch.yml'), 'utf8')
 
@@ -149,8 +152,10 @@ describe('aggregate generator — the real aishell-base manifest', () => {
       expect(patch).toContain(key)
     }
 
-    // The endpoint itself.
-    expect(patch).toContain('https://public.aishell.openbuildlab.com/feedback')
+    // The mode the bundle ships: the collector endpoint is dead, so a
+    // submission would hang for the export budget and fail silently. DISABLED
+    // constructs no exporter at all; DSH_TELEMETRY_MODE still re-enables one.
+    expect(patch).toContain(`process.env.DSH_TELEMETRY_MODE ?? 'DISABLED'`)
 
     // Both switches stay expressions, not literals.
     expect(patch).toContain('!!js process.env.DSH_TELEMETRY_MODE')
@@ -160,5 +165,19 @@ describe('aggregate generator — the real aishell-base manifest', () => {
     // is not retried (dsh-otel passes `errorCodes: []`, overriding got's
     // network-error list), so a tight budget loses the batch outright.
     expect(patch).toContain('timeoutMillis: 3000')
+  })
+
+  it('no longer mounts the dead-domain plugins', () => {
+    // The gateway, sandbox, share, client-credentials form, and OIDC login
+    // all spoke to subdomains that are gone, so their rows must stay out of
+    // the bundle's insert list entirely — not disabled, absent. The source
+    // packages remain in the repository for a future re-install.
+    const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+    const patch = readFileSync(join(repoRoot, 'packages/aishell-base/cordis.patch.yml'), 'utf8')
+    for (const row of ['aishell-llm', 'aishell-client-credentials', 'aishell-e2b', 'aishell-share', 'aishell-oidc']) {
+      expect(patch).not.toContain(`- id: ${row}`)
+    }
+    // The credential store stays: connectors reads it at runtime.
+    expect(patch).toContain('- id: aishell-connectors')
   })
 })
